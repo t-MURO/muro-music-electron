@@ -96,6 +96,8 @@ const ALLOWED_IDENTICAL = new Set([
   "filters.field.label",
   "selection.mix",
   "player.pause",
+  "lyrics.tab",
+  "lyrics.instrumental",
 ]);
 
 const untranslated = enKeys.filter((key) => en[key] === de[key] && !ALLOWED_IDENTICAL.has(key));

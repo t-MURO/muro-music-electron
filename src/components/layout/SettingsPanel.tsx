@@ -396,6 +396,8 @@ export const SettingsPanel = ({
   const setCrossfadeSeconds = useSettingsStore((s) => s.setCrossfadeSeconds);
   const restoreLastSession = useSettingsStore((s) => s.restoreLastSession);
   const setRestoreLastSession = useSettingsStore((s) => s.setRestoreLastSession);
+  const lyricsOnlineLookup = useSettingsStore((s) => s.lyricsOnlineLookup);
+  const setLyricsOnlineLookup = useSettingsStore((s) => s.setLyricsOnlineLookup);
   const setReplayGainMode = useSettingsStore((s) => s.setReplayGainMode);
   const setReplayGainPreampDb = useSettingsStore((s) => s.setReplayGainPreampDb);
   const setReplayGainPreventClipping = useSettingsStore((s) => s.setReplayGainPreventClipping);
@@ -726,6 +728,24 @@ export const SettingsPanel = ({
                         </span>
                         <span className="mt-1 block text-[var(--font-size-xs)] leading-relaxed text-[var(--color-text-secondary)]">
                           {t("playback.restoreSession.description")}
+                        </span>
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-3">
+                      <input
+                        checked={lyricsOnlineLookup}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                        data-lyrics-online-toggle
+                        onChange={(event) => setLyricsOnlineLookup(event.target.checked)}
+                        type="checkbox"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[var(--font-size-sm)] font-medium text-[var(--color-text-primary)]">
+                          {t("playback.lyricsOnline")}
+                        </span>
+                        <span className="mt-1 block text-[var(--font-size-xs)] leading-relaxed text-[var(--color-text-secondary)]">
+                          {t("playback.lyricsOnline.description")}
                         </span>
                       </span>
                     </label>

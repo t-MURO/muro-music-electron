@@ -265,6 +265,22 @@ into Queue to give it priority. When Queue is empty, the Next button advances
 through the current playback list. Muro records play count and recently played
 history and integrates with operating-system media controls.
 
+### Shows synced lyrics
+
+The **Lyrics** tab in the right panel follows the playing track. Synced
+lyrics scroll automatically, highlight the current line, and jump to a line
+when it is clicked. The expand button switches to a large view with the cover
+art beside the text. Tracks with only plain lyrics show the text without
+timing.
+
+Muro first uses lyrics embedded in the file's tags, including synchronized
+ID3 lyrics and LRC-formatted lyrics fields. When a track has none, it looks
+the track up on LRCLIB, sending only the title, artist, album, and duration,
+and only while the Lyrics tab is open. Found lyrics are stored in the library
+database and are not written to the audio file. A track without lyrics is
+looked up again after seven days. **Settings → Playback → Search lyrics
+online** turns the LRCLIB lookup off.
+
 ### Plays on local and network outputs
 
 The output picker can switch between the system default and available local
@@ -307,6 +323,7 @@ These integrations are optional:
 | MusicBrainz                              | Track, album, and artist metadata                        | No                  |
 | Cover Art Archive                        | On-demand album artwork                                  | No                  |
 | AcoustID                                 | Fingerprint-based recording identification               | Application API key |
+| LRCLIB                                   | Synced and plain song lyrics                             | No                  |
 | Wikidata / Wikipedia / Wikimedia Commons | Artist information and images                            | No                  |
 | Deezer                                   | Artist-image search and on-demand album-cover fallback   | No                  |
 | Last.fm                                  | Artist biographies, tags, links, and similar artists     | API key             |
@@ -328,6 +345,8 @@ requirements, and rate limits.
   are cached locally.
 - Metadata and cover searches contact the selected external providers.
 - AcoustID receives a fingerprint and duration, not the audio file.
+- LRCLIB receives a track's title, artist, album, and duration when the
+  Lyrics tab looks up a track without embedded lyrics.
 - Cast and DLNA playback temporarily exposes the current media through the
   local network to the selected device.
 

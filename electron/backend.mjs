@@ -22,6 +22,7 @@ import {
   technicalTrackFields,
 } from "./database.mjs";
 import { createLibraryBackup, restoreLibraryBackup } from "./dataArchive.mjs";
+import { createLyricsService } from "./lyrics.mjs";
 import { createAutomaticBackups, SAFETY_BACKUP_FAILED } from "./automaticBackups.mjs";
 import {
   createPlaylistSnapshot,
@@ -829,6 +830,7 @@ export const createBackend = ({
       binaryDirectories: fpcalcBinaryDirectories,
     });
   const albumCovers = createAlbumCoverService({ cacheDir });
+  const lyrics = createLyricsService();
   const fetchMusicBrainz = createMusicBrainzFetcher({
     fetchImpl: metadataFetchImpl,
     intervalMs: musicBrainzIntervalMs,
@@ -1096,6 +1098,8 @@ export const createBackend = ({
         apiKey: braveSearchApiKey,
       }),
     cache_album_cover_candidate: ({ candidate }) => albumCovers.cacheCoverCandidate(candidate),
+    load_track_lyrics: ({ dbPath, trackId, allowOnline }) =>
+      lyrics.loadTrackLyrics(openDatabase(dbPath), { trackId, allowOnline }),
     search_track_metadata: ({ title, artist, album }) =>
       searchTrackMetadata({ title, artist, album }, fetchMusicBrainz),
     search_album_metadata: ({ album, artist }) =>

@@ -5,6 +5,7 @@ import {
   GripVertical,
   ListMusic,
   Maximize2,
+  MicVocal,
   Minimize2,
   Music2,
   Sparkles,
@@ -15,6 +16,7 @@ import { useDragSession } from "../../contexts/DragSessionContext";
 import { NowPlayingTrack } from "../queue/NowPlayingTrack";
 import { MixSuggestions } from "../queue/MixSuggestions";
 import { SetPlanner } from "../queue/SetPlanner";
+import { LyricsView } from "../queue/LyricsView";
 import type { Playlist, Track } from "../../types";
 import type { CurrentTrack } from "../../hooks";
 
@@ -41,6 +43,8 @@ type QueuePanelProps = {
   onPlayTrack: (trackId: string) => void;
   onPlayNext: (trackId: string) => void;
   onMixWithCurrent?: (trackId: string) => void;
+  currentPosition: number;
+  onSeek: (seconds: number) => void;
 };
 
 const formatDuration = (seconds: number) => {
@@ -85,6 +89,8 @@ export const QueuePanel = ({
   onPlayTrack,
   onPlayNext,
   onMixWithCurrent,
+  currentPosition,
+  onSeek,
 }: QueuePanelProps) => {
   const { startInternalDrag, endInternalDrag } = useDragSession();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -92,7 +98,7 @@ export const QueuePanel = ({
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [dragList, setDragList] = useState<PlaybackListKind | null>(null);
   const [dropList, setDropList] = useState<PlaybackListKind | null>(null);
-  const [panelView, setPanelView] = useState<"queue" | "mix" | "set">("queue");
+  const [panelView, setPanelView] = useState<"queue" | "lyrics" | "mix" | "set">("queue");
   const dragStartRef = useRef<{
     list: PlaybackListKind;
     index: number;
@@ -279,6 +285,13 @@ export const QueuePanel = ({
 
   if (collapsed) return null;
 
+  const expandLabel =
+    panelView === "lyrics"
+      ? t(expanded ? "lyrics.restore" : "lyrics.expand")
+      : expanded
+        ? "Restore planning panel"
+        : "Expand planning panel";
+
   return (
     <aside className="flex h-full flex-col overflow-hidden border-l border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
       <div className="flex h-[68px] shrink-0 items-center gap-2 border-b border-[var(--color-border)] px-3">
@@ -297,6 +310,17 @@ export const QueuePanel = ({
           >
             <ListMusic className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Queue</span>
+          </button>
+          <button
+            className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[calc(var(--radius-md)-2px)] px-2 py-1.5 text-[10px] font-medium transition-colors ${panelView === "lyrics" ? "bg-[var(--color-bg-active)] text-[var(--color-text-primary)] shadow-sm" : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"}`}
+            onClick={() => setPanelView("lyrics")}
+            role="tab"
+            aria-selected={panelView === "lyrics"}
+            data-panel-view="lyrics"
+            type="button"
+          >
+            <MicVocal className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t("lyrics.tab")}</span>
           </button>
           <button
             className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[calc(var(--radius-md)-2px)] px-2 py-1.5 text-[10px] font-medium transition-colors ${panelView === "mix" ? "bg-[var(--color-accent-light)] text-[var(--color-accent)] shadow-sm" : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"}`}
@@ -325,8 +349,8 @@ export const QueuePanel = ({
         <button
           className={`toolbar-icon-button ${panelView === "queue" ? "invisible" : ""}`}
           onClick={onToggleExpanded}
-          title={expanded ? "Restore planning panel" : "Expand planning panel"}
-          aria-label={expanded ? "Restore planning panel" : "Expand planning panel"}
+          title={expandLabel}
+          aria-label={expandLabel}
           aria-pressed={expanded}
           aria-hidden={panelView === "queue" || undefined}
           tabIndex={panelView === "queue" ? -1 : undefined}
@@ -522,6 +546,13 @@ export const QueuePanel = ({
             </div>
           )}
         </>
+      ) : panelView === "lyrics" ? (
+        <LyricsView
+          currentTrack={currentTrack}
+          currentPosition={currentPosition}
+          expanded={expanded}
+          onSeek={onSeek}
+        />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {panelView === "mix" ? (

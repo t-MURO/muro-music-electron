@@ -2156,12 +2156,7 @@ function App() {
           onQueuePanelResizeStart={startQueuePanelResize}
           sidebarCollapsed={sidebarCollapsed}
           detailCollapsed={queuePanelCollapsed}
-          sidebar={
-            <Sidebar
-              {...sidebarProps}
-              collapsed={sidebarCollapsed}
-            />
-          }
+          sidebar={<Sidebar {...sidebarProps} collapsed={sidebarCollapsed} />}
           main={
             <>
               <ContextMenu
@@ -2588,6 +2583,8 @@ function App() {
               onCreatePlaylist={handleCreatePlaylist}
               onPlayTrack={(trackId) => playTrackById(trackId)}
               onPlayNext={(trackId) => playNext([trackId])}
+              currentPosition={currentPosition}
+              onSeek={(seconds) => void seek(seconds)}
               onMixWithCurrent={
                 djMixEnabled
                   ? (trackId) => {

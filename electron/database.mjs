@@ -346,6 +346,18 @@ const ACOUSTID_CACHE_SCHEMA = `
     ON acoustid_fingerprints(looked_up_at DESC);
 `;
 
+const LYRICS_CACHE_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS lyrics_cache (
+    track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    identity TEXT NOT NULL,
+    source TEXT NOT NULL,
+    synced TEXT,
+    plain TEXT,
+    instrumental INTEGER NOT NULL DEFAULT 0,
+    fetched_at INTEGER NOT NULL
+  );
+`;
+
 const HISTORY_SCHEMA = `
   CREATE TABLE IF NOT EXISTS play_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -533,6 +545,7 @@ export const openDatabase = (dbPath) => {
   db.exec(ARTIST_PROFILE_SCHEMA);
   db.exec(ALBUM_COVER_CACHE_SCHEMA);
   db.exec(ACOUSTID_CACHE_SCHEMA);
+  db.exec(LYRICS_CACHE_SCHEMA);
   db.exec(HISTORY_SCHEMA);
   db.exec(SCROBBLE_QUEUE_SCHEMA);
   db.exec(ARTIST_CREDIT_SCHEMA);
