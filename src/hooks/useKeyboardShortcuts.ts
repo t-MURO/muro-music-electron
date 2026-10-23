@@ -24,6 +24,7 @@ export type KeyboardShortcutHandlers = {
   onUndo: () => void;
   onRedo: () => void;
   onOpenCommandPalette: () => void;
+  onToggleMiniPlayer: () => void;
 };
 
 const isTextEntry = (target: EventTarget | null) => {
@@ -115,6 +116,7 @@ export const useKeyboardShortcuts = (handlers: KeyboardShortcutHandlers) => {
       if (run("mute", current.onToggleMute)) return;
       if (run("shuffle", current.onToggleShuffle)) return;
       if (run("repeat", current.onCycleRepeat)) return;
+      if (run("miniPlayer", current.onToggleMiniPlayer)) return;
       if (run("queue", current.onQueueSelection)) return;
       if (run("playNext", current.onPlaySelectionNext)) return;
       if (run("help", current.onToggleShortcutHelp)) return;

@@ -4,6 +4,7 @@ import {
   Blend,
   Music2,
   Pause,
+  PictureInPicture2,
   Play,
   Repeat,
   Repeat1,
@@ -37,6 +38,7 @@ type PlayerBarProps = {
   onSkipNext: () => void;
   onRatingChange: (id: string, rating: number) => void;
   transition?: { status: string; toTitle: string; progress: number } | null;
+  onOpenMiniPlayer: () => void;
 };
 
 export const PlayerBar = ({
@@ -48,6 +50,7 @@ export const PlayerBar = ({
   onSkipNext,
   onRatingChange,
   transition,
+  onOpenMiniPlayer,
 }: PlayerBarProps) => {
   const isPlaying = usePlaybackStore((state) => state.isPlaying);
   const shuffleEnabled = usePlaybackStore((state) => state.shuffleEnabled);
@@ -358,6 +361,16 @@ export const PlayerBar = ({
       <div className="flex items-center justify-end gap-3 pr-2">
         <OutputMenu />
         <SleepTimerMenu />
+        <button
+          className={controlButtonClass}
+          onClick={onOpenMiniPlayer}
+          title={t("player.miniPlayer.open")}
+          aria-label={t("player.miniPlayer.open")}
+          data-open-mini-player
+          type="button"
+        >
+          <PictureInPicture2 className="h-4 w-4" />
+        </button>
         <button
           className={controlButtonClass}
           onClick={() => onVolumeChange(volume > 0 ? 0 : 0.8)}

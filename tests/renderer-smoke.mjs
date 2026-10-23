@@ -1,10 +1,11 @@
-import { app, BrowserWindow, ipcMain, protocol } from "electron";
+import { app, BrowserWindow, ipcMain, protocol, screen } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMediaProtocolHandler } from "../electron/fileProtocol.mjs";
 import { createPathAccess } from "../electron/pathAccess.mjs";
+import { createMiniPlayerController } from "../electron/miniPlayer.mjs";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -167,6 +168,8 @@ const smokeArtistProfile = {
   cacheState: "fresh",
 };
 let artistProfileScanCount = 0;
+let smokeMiniPlayer = null;
+let smokeMiniPlayerWindow = null;
 let manualCoverFetchCount = 0;
 let braveCoverFallbackEnabled = false;
 let braveCoverCacheCount = 0;
@@ -304,6 +307,18 @@ app.whenReady().then(async () => {
   ipcMain.handle("muro:window-control", (event, action) => {
     const testWindow = BrowserWindow.fromWebContents(event.sender);
     if (!testWindow) return false;
+    if (action === "enterMiniPlayer" || action === "exitMiniPlayer") {
+      if (smokeMiniPlayerWindow !== testWindow) {
+        smokeMiniPlayerWindow = testWindow;
+        smokeMiniPlayer = createMiniPlayerController({
+          window: testWindow,
+          screen,
+          onChange: (active) =>
+            testWindow.webContents.send("muro:event", "muro://mini-player", { active }),
+        });
+      }
+      return action === "enterMiniPlayer" ? smokeMiniPlayer.enter() : smokeMiniPlayer.exit();
+    }
     if (action === "toggleMaximize") {
       if (testWindow.isMaximized()) testWindow.unmaximize();
       else testWindow.maximize();
@@ -852,6 +867,14 @@ app.whenReady().then(async () => {
     if (command === "test_emit_media_control") {
       event.sender.send("muro:event", "muro://media-control", args.payload ?? args.action);
       return undefined;
+    }
+    if (command === "test_mini_player_state") {
+      const testWindow = BrowserWindow.fromWebContents(event.sender);
+      return {
+        active: smokeMiniPlayer?.isActive() ?? false,
+        alwaysOnTop: testWindow?.isAlwaysOnTop() ?? false,
+        height: testWindow?.getBounds().height ?? 0,
+      };
     }
     if (command === "test_emit_track_ended") {
       event.sender.send("muro:event", "muro://track-ended", null);
@@ -2154,7 +2177,7 @@ app.whenReady().then(async () => {
         scroller.scrollTop = 0;
         scroller.dispatchEvent(new Event("scroll"));
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const firstTrackRow = scroller.querySelector('[role="row"]');
+        let firstTrackRow = scroller.querySelector('[role="row"]');
         firstTrackRow?.querySelector('[data-column-key="album"]')?.dispatchEvent(new MouseEvent("contextmenu", {
           bubbles: true,
           cancelable: true,
@@ -2665,6 +2688,59 @@ app.whenReady().then(async () => {
           stopAfterTrackDebug.queuedAfter === stopAfterTrackDebug.queuedBefore &&
           stopAfterTrackDebug.playButtonTitle === "Play" &&
           stopAfterTrackDebug.playingIndex === playingAfterSpace
+        );
+        // The mini player replaces the layout, keeps the loaded track, and
+        // hands the window back at its previous size.
+        const heightBeforeMiniPlayer = (await window.muro.invoke("test_mini_player_state")).height;
+        scroller.scrollTop = 120;
+        const scrollTopBeforeMiniPlayer = scroller.scrollTop;
+        document.querySelector("[data-open-mini-player]")?.click();
+        const miniPlayerShown = await waitForCondition(() => {
+          const shellGrid = document.querySelector("[data-app-shell-grid]");
+          return Boolean(
+            document.querySelector("[data-mini-player]") &&
+            document.querySelector("[data-mini-player-title]")?.textContent?.trim() &&
+            shellGrid &&
+            getComputedStyle(shellGrid).visibility === "hidden"
+          );
+        });
+        const miniPlayerWindowState = await window.muro.invoke("test_mini_player_state");
+        const miniPlayerTitleMatches =
+          document.querySelector("[data-mini-player-title]")?.textContent ===
+          navigator.mediaSession?.metadata?.title;
+        document.querySelector("[data-mini-player-exit]")?.click();
+        const miniPlayerClosed = await waitForCondition(() =>
+          !document.querySelector("[data-mini-player]") &&
+          getComputedStyle(document.querySelector("[data-app-shell-grid]")).visibility === "visible" &&
+          scroller.querySelector('[role="row"]')
+        );
+        const restoredWindowState = await window.muro.invoke("test_mini_player_state");
+        const scrollTopAfterMiniPlayer = scroller.scrollTop;
+        // The virtualizer re-renders its rows after the small window.
+        scroller.scrollTop = 0;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        firstTrackRow = scroller.querySelector('[role="row"]');
+        const miniPlayerDebug = {
+          miniPlayerShown,
+          miniPlayerTitleMatches,
+          miniPlayerWindowState,
+          miniPlayerClosed,
+          restoredWindowState,
+          heightBeforeMiniPlayer,
+          scrollTopBeforeMiniPlayer,
+          scrollTopAfterMiniPlayer,
+        };
+        const miniPlayerReady = Boolean(
+          miniPlayerShown &&
+          miniPlayerTitleMatches &&
+          miniPlayerWindowState.active &&
+          miniPlayerWindowState.alwaysOnTop &&
+          miniPlayerWindowState.height === 96 &&
+          miniPlayerClosed &&
+          !restoredWindowState.active &&
+          !restoredWindowState.alwaysOnTop &&
+          restoredWindowState.height === heightBeforeMiniPlayer &&
+          scrollTopAfterMiniPlayer === scrollTopBeforeMiniPlayer
         );
         document.querySelector("[data-output-button]")?.click();
         const castOutputDevice = await waitForSelector('[data-output-device="cast:cast-smoke"]');
@@ -4721,6 +4797,8 @@ app.whenReady().then(async () => {
           mediaSessionPausedReady,
           stopAfterTrackReady,
           stopAfterTrackDebug,
+          miniPlayerReady,
+          miniPlayerDebug,
           remoteFallbackReady,
           playerMetadataReady,
           playerRatingSetToFour,
@@ -5236,6 +5314,13 @@ app.whenReady().then(async () => {
         fail(
           "Stop after this track did not hold playback at the track end: " +
             JSON.stringify(result.stopAfterTrackDebug),
+        );
+        return;
+      }
+      if (!result.miniPlayerReady) {
+        fail(
+          "The mini player did not open and restore the window: " +
+            JSON.stringify(result.miniPlayerDebug),
         );
         return;
       }

@@ -8,6 +8,7 @@ import {
   nativeImage,
   protocol,
   safeStorage,
+  screen,
   shell,
 } from "electron";
 import fs from "node:fs";
@@ -18,6 +19,7 @@ import { createDatabaseLocationStore, isSqliteDatabaseFile } from "./databaseLoc
 import { createMediaProtocolHandler } from "./fileProtocol.mjs";
 import { createKeyFinderService } from "./keyfinder.mjs";
 import { registerMediaShortcuts } from "./mediaShortcuts.mjs";
+import { createMiniPlayerController, MAIN_WINDOW_MIN_SIZE } from "./miniPlayer.mjs";
 import { createTrustedRendererUrlCheck } from "./rendererSecurity.mjs";
 import { createUpdateService } from "./updateCheck.mjs";
 
@@ -52,6 +54,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow = null;
+let miniPlayer = null;
 let backend = null;
 let databaseLocation = null;
 let mediaShortcutRegistration = null;
@@ -124,8 +127,8 @@ const createWindow = async () => {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 960,
-    minHeight: 640,
+    minWidth: MAIN_WINDOW_MIN_SIZE.width,
+    minHeight: MAIN_WINDOW_MIN_SIZE.height,
     frame: false,
     title: "Muro Music",
     icon: app.isPackaged ? undefined : developmentAppIcon,
@@ -143,7 +146,10 @@ const createWindow = async () => {
   });
   const createdWindow = mainWindow;
   createdWindow.on("closed", () => {
-    if (mainWindow === createdWindow) mainWindow = null;
+    if (mainWindow === createdWindow) {
+      mainWindow = null;
+      miniPlayer = null;
+    }
     unregisterApplicationMediaShortcuts();
   });
 
@@ -156,6 +162,18 @@ const createWindow = async () => {
   };
   mainWindow.on("maximize", emitWindowState);
   mainWindow.on("unmaximize", emitWindowState);
+
+  miniPlayer = createMiniPlayerController({
+    window: createdWindow,
+    screen,
+    onChange: (active) => {
+      if (!createdWindow.isDestroyed()) {
+        createdWindow.webContents.send("muro:event", "muro://mini-player", { active });
+      }
+    },
+  });
+  // A reloaded renderer starts in the full layout, so the window follows.
+  createdWindow.webContents.on("did-finish-load", () => miniPlayer?.exit());
 
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-attach-webview", (event) => event.preventDefault());
@@ -373,10 +391,15 @@ const startApplication = async () => {
     if (!window || window.isDestroyed()) return false;
 
     switch (action) {
+      case "enterMiniPlayer":
+        return window === mainWindow ? (miniPlayer?.enter() ?? false) : false;
+      case "exitMiniPlayer":
+        return window === mainWindow ? (miniPlayer?.exit() ?? false) : false;
       case "minimize":
         window.minimize();
         return false;
       case "toggleMaximize":
+        if (miniPlayer?.isActive()) return false;
         if (window.isMaximized()) window.unmaximize();
         else window.maximize();
         return window.isMaximized();

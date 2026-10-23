@@ -265,6 +265,16 @@ into Queue to give it priority. When Queue is empty, the Next button advances
 through the current playback list. Muro records play count and recently played
 history and integrates with operating-system media controls.
 
+### Shrinks to a mini player
+
+The mini-player button in the player bar, the command palette, or
+**Cmd/Ctrl+Shift+M** turns the window into a small always-on-top player with
+the cover, title, artist, previous/play/next, and a seekable progress line.
+Drag it anywhere and resize it horizontally; it reopens where it was left
+during the session. The expand button or the same shortcut returns to the
+full window at its previous size, with the library, selection, and scroll
+position unchanged.
+
 ### Shows synced lyrics
 
 The **Lyrics** tab in the right panel follows the playing track. Synced

@@ -1,5 +1,6 @@
 export type BridgeEvent = { payload: unknown };
-export type WindowControlAction = "minimize" | "toggleMaximize" | "close";
+export type WindowControlAction =
+  "minimize" | "toggleMaximize" | "close" | "enterMiniPlayer" | "exitMiniPlayer";
 export type DatabaseLocation = {
   dbPath: string;
   defaultPath: string;

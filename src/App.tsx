@@ -138,6 +138,7 @@ import type {
   TrackMetadataUpdates,
 } from "./types";
 import { shortcutDisplay } from "./keyboard/shortcuts";
+import { MiniPlayer } from "./components/player/MiniPlayer";
 
 type ArtistSeparatorReviewSession = {
   candidates: ArtistSeparatorCandidate[];
@@ -224,6 +225,23 @@ function App() {
   const deleteSmartCrate = useSmartCrateStore((s) => s.deleteSmartCrate);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [miniPlayerActive, setMiniPlayerActive] = useState(false);
+
+  useEffect(
+    () =>
+      window.muro?.on("muro://mini-player", (payload) => {
+        const active = (payload as { active?: unknown } | null)?.active;
+        if (typeof active === "boolean") setMiniPlayerActive(active);
+      }),
+    [],
+  );
+
+  const setMiniPlayer = useCallback((active: boolean) => {
+    // Menus and dialogs do not fit the mini player; close them first.
+    setIsCommandPaletteOpen(false);
+    setMiniPlayerActive(active);
+    void window.muro?.windowControl(active ? "enterMiniPlayer" : "exitMiniPlayer");
+  }, []);
   const { undo, redo } = useCommandHistory();
   const [isSmartCrateModalOpen, setIsSmartCrateModalOpen] = useState(false);
   const [editingSmartCrateId, setEditingSmartCrateId] = useState<string | null>(null);
@@ -1709,6 +1727,7 @@ function App() {
     onUndo: () => void undo(),
     onRedo: () => void redo(),
     onOpenCommandPalette: () => setIsCommandPaletteOpen(true),
+    onToggleMiniPlayer: () => setMiniPlayer(!miniPlayerActive),
   });
 
   // Playlist menu handlers
@@ -1959,6 +1978,12 @@ function App() {
       run: () => useSleepTimerStore.getState().cancelAll(),
     },
     {
+      id: "mini-player",
+      label: t("player.miniPlayer.open"),
+      keywords: "mini player compact small window always on top",
+      run: () => setMiniPlayer(true),
+    },
+    {
       id: "background-tasks",
       label: t("palette.tasks"),
       keywords: "jobs progress import analysis export backup errors",
@@ -2135,476 +2160,492 @@ function App() {
         onSkip={() => advanceArtistSeparatorReview(false)}
         onClose={() => setArtistSeparatorReview(null)}
       />
-      <WindowChrome
-        sidebarCollapsed={sidebarCollapsed}
-        queuePanelCollapsed={queuePanelCollapsed}
-        onToggleSidebar={toggleSidebarCollapsed}
-        onToggleQueuePanel={toggleQueuePanelCollapsed}
-      />
-      <div
-        className="app-shell-grid grid min-h-0 flex-1 grid-cols-[var(--sidebar-width)_1fr_var(--queue-width)] grid-rows-[1fr_auto_var(--media-controls-height)] overflow-hidden"
-        data-app-shell-grid
-        style={
-          {
-            "--sidebar-width": `${sidebarWidth}px`,
-            "--queue-width": `${queuePanelWidth}px`,
-          } as CSSProperties
-        }
-      >
-        <AppLayout
-          onSidebarResizeStart={startSidebarResize}
-          onQueuePanelResizeStart={startQueuePanelResize}
+      {miniPlayerActive && (
+        <MiniPlayer
+          onTogglePlay={() => void togglePlay()}
+          onSkipPrevious={handleSkipPrevious}
+          onSkipNext={handleSkipNext}
+          onSeek={(seconds) => void seek(seconds)}
+          onExit={() => setMiniPlayer(false)}
+        />
+      )}
+      {/* Kept laid out under the mini player, so the library keeps its rows and
+          scroll position; invisible content cannot take focus or clicks. */}
+      <div className={miniPlayerActive ? "contents invisible" : "contents"}>
+        <WindowChrome
           sidebarCollapsed={sidebarCollapsed}
-          detailCollapsed={queuePanelCollapsed}
-          sidebar={<Sidebar {...sidebarProps} collapsed={sidebarCollapsed} />}
-          main={
-            <>
-              <ContextMenu
-                isOpen={Boolean(openMenuId)}
-                position={menuPosition}
-                selectionCount={menuSelection.length}
-                onClose={closeMenu}
-                onPlay={() => {
-                  if (menuSelection.length > 0) {
-                    const firstTrack = allTracksById.get(menuSelection[0]);
-                    if (firstTrack) {
-                      const album = isAlbumsView
-                        ? albums.find((item) =>
-                            item.tracks.some((track) => track.id === firstTrack.id),
-                          )
-                        : undefined;
-                      playTrackById(
-                        firstTrack.id,
-                        album?.tracks ?? (sortedTracks.length > 0 ? sortedTracks : allTracks),
-                        album
-                          ? `/collection/albums?album=${encodeURIComponent(album.id)}`
-                          : undefined,
-                      );
+          queuePanelCollapsed={queuePanelCollapsed}
+          onToggleSidebar={toggleSidebarCollapsed}
+          onToggleQueuePanel={toggleQueuePanelCollapsed}
+        />
+        <div
+          className="app-shell-grid grid min-h-0 flex-1 grid-cols-[var(--sidebar-width)_1fr_var(--queue-width)] grid-rows-[1fr_auto_var(--media-controls-height)] overflow-hidden"
+          data-app-shell-grid
+          style={
+            {
+              "--sidebar-width": `${sidebarWidth}px`,
+              "--queue-width": `${queuePanelWidth}px`,
+            } as CSSProperties
+          }
+        >
+          <AppLayout
+            onSidebarResizeStart={startSidebarResize}
+            onQueuePanelResizeStart={startQueuePanelResize}
+            sidebarCollapsed={sidebarCollapsed}
+            detailCollapsed={queuePanelCollapsed}
+            sidebar={<Sidebar {...sidebarProps} collapsed={sidebarCollapsed} />}
+            main={
+              <>
+                <ContextMenu
+                  isOpen={Boolean(openMenuId)}
+                  position={menuPosition}
+                  selectionCount={menuSelection.length}
+                  onClose={closeMenu}
+                  onPlay={() => {
+                    if (menuSelection.length > 0) {
+                      const firstTrack = allTracksById.get(menuSelection[0]);
+                      if (firstTrack) {
+                        const album = isAlbumsView
+                          ? albums.find((item) =>
+                              item.tracks.some((track) => track.id === firstTrack.id),
+                            )
+                          : undefined;
+                        playTrackById(
+                          firstTrack.id,
+                          album?.tracks ?? (sortedTracks.length > 0 ? sortedTracks : allTracks),
+                          album
+                            ? `/collection/albums?album=${encodeURIComponent(album.id)}`
+                            : undefined,
+                        );
+                      }
                     }
+                    closeMenu();
+                  }}
+                  onPlayNext={() => {
+                    playNext(menuSelection);
+                    closeMenu();
+                  }}
+                  onAddToQueue={() => {
+                    addToQueue(menuSelection);
+                    closeMenu();
+                  }}
+                  playlistOptions={playlistAddOptions}
+                  onAddToPlaylist={(playlistId) => {
+                    const trackIds = [...menuSelection];
+                    closeMenu();
+                    handlePlaylistDrop(playlistId, trackIds);
+                  }}
+                  onShowInFinder={menuSelection.length === 1 ? handleShowInFinder : undefined}
+                  onSearchMetadata={
+                    menuSelection.length === 1 ? handleOpenMetadataSearch : undefined
                   }
-                  closeMenu();
-                }}
-                onPlayNext={() => {
-                  playNext(menuSelection);
-                  closeMenu();
-                }}
-                onAddToQueue={() => {
-                  addToQueue(menuSelection);
-                  closeMenu();
-                }}
-                playlistOptions={playlistAddOptions}
-                onAddToPlaylist={(playlistId) => {
-                  const trackIds = [...menuSelection];
-                  closeMenu();
-                  handlePlaylistDrop(playlistId, trackIds);
-                }}
-                onShowInFinder={menuSelection.length === 1 ? handleShowInFinder : undefined}
-                onSearchMetadata={menuSelection.length === 1 ? handleOpenMetadataSearch : undefined}
-                onSearchAlbumMetadata={
-                  menuIsSingleAlbum ? handleOpenAlbumMetadataSearch : undefined
-                }
-                onIdentifyWithAcoustId={menuSelection.length > 0 ? handleOpenAcoustId : undefined}
-                onRemoveFromPlaylist={
-                  viewConfig.type === "playlist" && viewConfig.playlist
-                    ? handleRemoveMenuTracksFromPlaylist
-                    : undefined
-                }
-                onShowBpmKey={handleShowBpmKey}
-                onEdit={handleEdit}
-                onDelete={handleDeleteTracks}
-              />
-              <PlaylistContextMenu
-                isOpen={isPlaylistMenuOpen}
-                position={playlistMenuPosition}
-                playlistName={
-                  playlistMenuSelection.length > 1
-                    ? `${playlistMenuSelection.length} playlists selected`
-                    : playlistMenuTarget?.name
-                }
-                selectionCount={playlistMenuSelection.length}
-                onClose={closePlaylistMenu}
-                onEdit={playlistMenuSelection.length === 1 ? handlePlaylistMenuEdit : undefined}
-                onExport={
-                  playlistMenuSelection.length === 1
-                    ? () => {
-                        void handlePlaylistMenuExport();
-                      }
-                    : undefined
-                }
-                folders={playlistMenuSelection.length > 0 ? playlistFolderOptions : []}
-                currentFolderId={playlistMenuCommonFolderId}
-                showRootMoveOption={playlistMenuSelection.some((playlist) => playlist.folderId)}
-                onMoveToFolder={playlistMenuSelection.length > 0 ? handleMovePlaylist : undefined}
-                onDelete={handlePlaylistMenuDelete}
-              />
-              <PlaylistContextMenu
-                isOpen={Boolean(folderMenu)}
-                position={folderMenu?.position ?? { x: 0, y: 0 }}
-                playlistName={folderMenuTarget?.name}
-                onClose={() => setFolderMenu(null)}
-                onEdit={handleFolderMenuEdit}
-                onDelete={() => {
-                  void handleFolderMenuDelete();
-                }}
-              />
-              <ColumnsMenu
-                isOpen={showColumns}
-                position={columnsMenuPosition}
-                columns={columns}
-                onClose={closeColumnsMenu}
-                onToggleColumn={toggleColumn}
-              />
-              <div className="flex min-h-0 flex-1 flex-col">
-                <LibraryHeader
-                  title={viewConfig.title}
-                  subtitle={viewConfig.subtitle}
-                  isSettings={viewConfig.type === "settings" || viewConfig.type === "statistics"}
-                  resultCount={
-                    isArtistIndex
-                      ? artistIndexResults.length
-                      : collectionIndexFacet
-                        ? collectionIndexResults.length
-                        : isAlbumsView
-                          ? albumResults.length
-                          : sortedTracks.length
+                  onSearchAlbumMetadata={
+                    menuIsSingleAlbum ? handleOpenAlbumMetadataSearch : undefined
                   }
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  advancedFilters={advancedTrackFilters}
-                  filterFormats={filterFormats}
-                  onAdvancedFiltersChange={setAdvancedTrackFilters}
-                  onAdvancedFiltersReset={resetAdvancedTrackFilters}
-                  onShowColumns={openColumnsMenu}
-                  contentMode={
-                    isArtistIndex || collectionIndexFacet
-                      ? "collections"
-                      : isAlbumsView
-                        ? "albums"
-                        : "tracks"
+                  onIdentifyWithAcoustId={menuSelection.length > 0 ? handleOpenAcoustId : undefined}
+                  onRemoveFromPlaylist={
+                    viewConfig.type === "playlist" && viewConfig.playlist
+                      ? handleRemoveMenuTracksFromPlaylist
+                      : undefined
                   }
-                  resultLabel={isArtistIndex ? "artists" : (collectionIndexFacet ?? undefined)}
+                  onShowBpmKey={handleShowBpmKey}
+                  onEdit={handleEdit}
+                  onDelete={handleDeleteTracks}
                 />
-                {viewConfig.type === "recentlyAdded" && (
-                  <div className="flex items-center gap-2 border-b border-[var(--color-border-light)] bg-[var(--color-bg-primary)] px-4 py-2">
-                    <span className="mr-1 text-[11px] font-semibold text-[var(--color-text-muted)]">
-                      Show:
-                    </span>
-                    {(
-                      [
-                        [1, "Today"],
-                        [7, "7 days"],
-                        [30, "30 days"],
-                      ] as const
-                    ).map(([days, label]) => (
-                      <button
-                        key={days}
-                        className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
-                          recentlyAddedPeriodDays === days
-                            ? "bg-[var(--color-accent)] text-white"
-                            : "bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)]"
-                        }`}
-                        onClick={() => setRecentlyAddedPeriodDays(days)}
-                        type="button"
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {viewConfig.trackTable && importProgress && (
-                  <div className="border-b border-[var(--color-border-light)] bg-[var(--color-bg-primary)] px-[var(--spacing-lg)] py-[var(--spacing-md)]">
-                    <div className="mb-[var(--spacing-xs)] text-[length:var(--font-size-xs)] font-semibold text-[color:var(--color-text-secondary)]">
-                      {importProgress.phase === "scanning" || importProgress.total === 0
-                        ? "Scanning files..."
-                        : `${importProgress.imported} of ${importProgress.total} songs imported`}
+                <PlaylistContextMenu
+                  isOpen={isPlaylistMenuOpen}
+                  position={playlistMenuPosition}
+                  playlistName={
+                    playlistMenuSelection.length > 1
+                      ? `${playlistMenuSelection.length} playlists selected`
+                      : playlistMenuTarget?.name
+                  }
+                  selectionCount={playlistMenuSelection.length}
+                  onClose={closePlaylistMenu}
+                  onEdit={playlistMenuSelection.length === 1 ? handlePlaylistMenuEdit : undefined}
+                  onExport={
+                    playlistMenuSelection.length === 1
+                      ? () => {
+                          void handlePlaylistMenuExport();
+                        }
+                      : undefined
+                  }
+                  folders={playlistMenuSelection.length > 0 ? playlistFolderOptions : []}
+                  currentFolderId={playlistMenuCommonFolderId}
+                  showRootMoveOption={playlistMenuSelection.some((playlist) => playlist.folderId)}
+                  onMoveToFolder={playlistMenuSelection.length > 0 ? handleMovePlaylist : undefined}
+                  onDelete={handlePlaylistMenuDelete}
+                />
+                <PlaylistContextMenu
+                  isOpen={Boolean(folderMenu)}
+                  position={folderMenu?.position ?? { x: 0, y: 0 }}
+                  playlistName={folderMenuTarget?.name}
+                  onClose={() => setFolderMenu(null)}
+                  onEdit={handleFolderMenuEdit}
+                  onDelete={() => {
+                    void handleFolderMenuDelete();
+                  }}
+                />
+                <ColumnsMenu
+                  isOpen={showColumns}
+                  position={columnsMenuPosition}
+                  columns={columns}
+                  onClose={closeColumnsMenu}
+                  onToggleColumn={toggleColumn}
+                />
+                <div className="flex min-h-0 flex-1 flex-col">
+                  <LibraryHeader
+                    title={viewConfig.title}
+                    subtitle={viewConfig.subtitle}
+                    isSettings={viewConfig.type === "settings" || viewConfig.type === "statistics"}
+                    resultCount={
+                      isArtistIndex
+                        ? artistIndexResults.length
+                        : collectionIndexFacet
+                          ? collectionIndexResults.length
+                          : isAlbumsView
+                            ? albumResults.length
+                            : sortedTracks.length
+                    }
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    advancedFilters={advancedTrackFilters}
+                    filterFormats={filterFormats}
+                    onAdvancedFiltersChange={setAdvancedTrackFilters}
+                    onAdvancedFiltersReset={resetAdvancedTrackFilters}
+                    onShowColumns={openColumnsMenu}
+                    contentMode={
+                      isArtistIndex || collectionIndexFacet
+                        ? "collections"
+                        : isAlbumsView
+                          ? "albums"
+                          : "tracks"
+                    }
+                    resultLabel={isArtistIndex ? "artists" : (collectionIndexFacet ?? undefined)}
+                  />
+                  {viewConfig.type === "recentlyAdded" && (
+                    <div className="flex items-center gap-2 border-b border-[var(--color-border-light)] bg-[var(--color-bg-primary)] px-4 py-2">
+                      <span className="mr-1 text-[11px] font-semibold text-[var(--color-text-muted)]">
+                        Show:
+                      </span>
+                      {(
+                        [
+                          [1, "Today"],
+                          [7, "7 days"],
+                          [30, "30 days"],
+                        ] as const
+                      ).map(([days, label]) => (
+                        <button
+                          key={days}
+                          className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                            recentlyAddedPeriodDays === days
+                              ? "bg-[var(--color-accent)] text-white"
+                              : "bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)]"
+                          }`}
+                          onClick={() => setRecentlyAddedPeriodDays(days)}
+                          type="button"
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-[var(--radius-full)] bg-[var(--color-bg-tertiary)]">
-                      <div
-                        className="h-full rounded-[var(--radius-full)] bg-[var(--color-accent)] transition-all duration-[var(--transition-normal)]"
-                        style={{ width: `${importPercent}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-                <section className="flex min-h-0 flex-1 flex-col bg-[var(--color-bg-primary)]">
-                  {viewConfig.type === "settings" ? (
-                    <Suspense
-                      fallback={
-                        <div className="p-6 text-[13px] text-[var(--color-text-muted)]">
-                          {t("common.loading")}
-                        </div>
-                      }
-                    >
-                      <SettingsPanel
-                        theme={theme}
-                        locale={locale}
-                        themes={themes}
-                        localeOptions={localeOptions}
-                        databasePath={databaseLocation.location?.dbPath ?? ""}
-                        databaseIsDefault={databaseLocation.location?.isDefault ?? true}
-                        backfillPending={backfillPending}
-                        backfillStatus={backfillStatus}
-                        coverArtBackfillPending={coverArtBackfillPending}
-                        coverArtBackfillStatus={coverArtBackfillStatus}
-                        artistSeparatorCandidateCount={artistSeparatorCandidates.length}
-                        organizedLibraryExportPending={organizedLibraryExportPending}
-                        organizedLibraryExportStatus={organizedLibraryExportStatus}
-                        clearSongsPending={clearSongsPending}
-                        seekMode={seekMode}
-                        onThemeChange={setTheme}
-                        onLocaleChange={setLocale}
-                        onSeekModeChange={setSeekMode}
-                        onOpenDatabase={databaseLocation.openDatabase}
-                        onCreateDatabase={databaseLocation.createDatabase}
-                        onBackfillSearchText={handleBackfillSearchText}
-                        onBackfillCoverArt={handleBackfillCoverArt}
-                        onReviewArtistSeparators={handleOpenArtistSeparatorReview}
-                        onExportOrganizedLibrary={handleExportOrganizedLibrary}
-                        onClearSongs={handleClearSongs}
-                        onUseDefaultLocation={databaseLocation.switchToDefaultLocation}
-                      />
-                    </Suspense>
-                  ) : viewConfig.type === "statistics" ? (
-                    <Suspense
-                      fallback={
-                        <div className="p-6 text-[13px] text-[var(--color-text-muted)]">
-                          {t("common.loading")}
-                        </div>
-                      }
-                    >
-                      <ListeningStatisticsView />
-                    </Suspense>
-                  ) : libraryLoading && allTracks.length === 0 ? (
-                    <div
-                      className="flex min-h-[240px] flex-1 items-center justify-center"
-                      data-library-loading
-                      role="status"
-                      aria-live="polite"
-                    >
-                      <div className="flex flex-col items-center gap-3 text-[var(--color-text-muted)]">
-                        <LoaderCircle
-                          className="h-7 w-7 animate-spin text-[var(--color-accent)]"
-                          aria-hidden="true"
+                  )}
+                  {viewConfig.trackTable && importProgress && (
+                    <div className="border-b border-[var(--color-border-light)] bg-[var(--color-bg-primary)] px-[var(--spacing-lg)] py-[var(--spacing-md)]">
+                      <div className="mb-[var(--spacing-xs)] text-[length:var(--font-size-xs)] font-semibold text-[color:var(--color-text-secondary)]">
+                        {importProgress.phase === "scanning" || importProgress.total === 0
+                          ? "Scanning files..."
+                          : `${importProgress.imported} of ${importProgress.total} songs imported`}
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-[var(--radius-full)] bg-[var(--color-bg-tertiary)]">
+                        <div
+                          className="h-full rounded-[var(--radius-full)] bg-[var(--color-accent)] transition-all duration-[var(--transition-normal)]"
+                          style={{ width: `${importPercent}%` }}
                         />
-                        <span className="text-[var(--font-size-sm)]">{t("common.loading")}</span>
                       </div>
                     </div>
-                  ) : isArtistIndex ? (
-                    <ArtistIndexView
-                      items={artistIndexResults}
-                      profiles={artistProfiles}
-                      onSelect={handleOpenArtist}
-                    />
-                  ) : collectionIndexFacet ? (
-                    <CollectionIndexView
-                      facet={collectionIndexFacet}
-                      items={collectionIndexResults}
-                      onSelect={(value) => handleOpenCollectionValue(collectionIndexFacet, value)}
-                    />
-                  ) : isAlbumsView ? (
-                    <Suspense
-                      fallback={
-                        <div className="p-6 text-[13px] text-[var(--color-text-muted)]">
-                          {t("common.loading")}
-                        </div>
-                      }
-                    >
-                      <AlbumsView
-                        albums={albums}
-                        searchQuery={searchQuery}
-                        selectedAlbumId={selectedAlbumId}
-                        currentTrackId={currentTrack?.id ?? null}
-                        isPlaying={isPlaying}
-                        onSelectAlbum={handleSelectAlbum}
-                        onPlayTrack={handlePlayAlbumTrack}
-                        onPlayAlbum={handlePlayAlbum}
-                        onTogglePlay={togglePlay}
-                        onPlayNext={playNext}
-                        onAddToQueue={addToQueue}
-                        onOpenArtist={(artistName) => {
-                          const artist = legacyArtistCredit(artistName);
-                          if (artist) handleOpenArtist(artist);
-                        }}
-                        onOpenGenre={(genre) => handleOpenCollectionValue("genres", genre)}
-                        onTracksContextMenu={handleAlbumTracksContextMenu}
-                        onImportFiles={handleEmptyImport}
-                        onImportFolder={handleEmptyImportFolder}
-                        revealRequest={activeRevealTrackRequest}
-                        onRevealHandled={handleRevealTrackHandled}
-                      />
-                    </Suspense>
-                  ) : (
-                    viewConfig.trackTable && (
-                      <>
-                        {isArtistDetail && selectedArtistName && (
-                          <ArtistDetailPanel
-                            artistName={selectedArtistName}
-                            profile={selectedArtistProfile}
-                            isLoading={selectedArtistProfileLoading}
-                            error={selectedArtistProfileError}
-                            trackCount={displayedTracks.length}
-                            albumCount={selectedArtistAlbumCount}
-                            onRefresh={() => {
-                              void loadArtistProfile(
-                                selectedArtistName,
-                                true,
-                                selectedArtistTarget,
-                              );
-                            }}
-                            onChangePicture={() =>
-                              setArtistImageTarget(
-                                selectedArtistTarget ?? legacyArtistCredit(selectedArtistName),
-                              )
-                            }
-                            onMerge={
-                              selectedArtistTarget && artistIndexItems.length > 1
-                                ? () => setArtistMergeSource(selectedArtistTarget)
-                                : undefined
-                            }
-                            onOpenSource={handleOpenArtistSource}
+                  )}
+                  <section className="flex min-h-0 flex-1 flex-col bg-[var(--color-bg-primary)]">
+                    {viewConfig.type === "settings" ? (
+                      <Suspense
+                        fallback={
+                          <div className="p-6 text-[13px] text-[var(--color-text-muted)]">
+                            {t("common.loading")}
+                          </div>
+                        }
+                      >
+                        <SettingsPanel
+                          theme={theme}
+                          locale={locale}
+                          themes={themes}
+                          localeOptions={localeOptions}
+                          databasePath={databaseLocation.location?.dbPath ?? ""}
+                          databaseIsDefault={databaseLocation.location?.isDefault ?? true}
+                          backfillPending={backfillPending}
+                          backfillStatus={backfillStatus}
+                          coverArtBackfillPending={coverArtBackfillPending}
+                          coverArtBackfillStatus={coverArtBackfillStatus}
+                          artistSeparatorCandidateCount={artistSeparatorCandidates.length}
+                          organizedLibraryExportPending={organizedLibraryExportPending}
+                          organizedLibraryExportStatus={organizedLibraryExportStatus}
+                          clearSongsPending={clearSongsPending}
+                          seekMode={seekMode}
+                          onThemeChange={setTheme}
+                          onLocaleChange={setLocale}
+                          onSeekModeChange={setSeekMode}
+                          onOpenDatabase={databaseLocation.openDatabase}
+                          onCreateDatabase={databaseLocation.createDatabase}
+                          onBackfillSearchText={handleBackfillSearchText}
+                          onBackfillCoverArt={handleBackfillCoverArt}
+                          onReviewArtistSeparators={handleOpenArtistSeparatorReview}
+                          onExportOrganizedLibrary={handleExportOrganizedLibrary}
+                          onClearSongs={handleClearSongs}
+                          onUseDefaultLocation={databaseLocation.switchToDefaultLocation}
+                        />
+                      </Suspense>
+                    ) : viewConfig.type === "statistics" ? (
+                      <Suspense
+                        fallback={
+                          <div className="p-6 text-[13px] text-[var(--color-text-muted)]">
+                            {t("common.loading")}
+                          </div>
+                        }
+                      >
+                        <ListeningStatisticsView />
+                      </Suspense>
+                    ) : libraryLoading && allTracks.length === 0 ? (
+                      <div
+                        className="flex min-h-[240px] flex-1 items-center justify-center"
+                        data-library-loading
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <div className="flex flex-col items-center gap-3 text-[var(--color-text-muted)]">
+                          <LoaderCircle
+                            className="h-7 w-7 animate-spin text-[var(--color-accent)]"
+                            aria-hidden="true"
                           />
-                        )}
-                        <TrackTable
-                          tracks={sortedTracks}
-                          columns={columns}
-                          playlistMembershipByTrackId={playlistMembershipByTrackId}
-                          emptyTitle={
-                            hasTrackSearchFilters && sortedTracks.length === 0
-                              ? t("search.noResults")
-                              : viewConfig.trackTable.emptyState.title
-                          }
-                          emptyDescription={
-                            hasTrackSearchFilters && sortedTracks.length === 0
-                              ? ""
-                              : viewConfig.trackTable.emptyState.description
-                          }
-                          emptyActionLabel={
-                            hasTrackSearchFilters && sortedTracks.length === 0
-                              ? undefined
-                              : viewConfig.trackTable.emptyState.primaryAction?.label
-                          }
-                          onEmptyAction={
-                            hasTrackSearchFilters && sortedTracks.length === 0
-                              ? undefined
-                              : viewConfig.trackTable.showImportActions
-                                ? handleEmptyImport
-                                : undefined
-                          }
-                          emptySecondaryActionLabel={
-                            hasTrackSearchFilters && sortedTracks.length === 0
-                              ? undefined
-                              : viewConfig.trackTable.emptyState.secondaryAction?.label
-                          }
-                          onEmptySecondaryAction={
-                            hasTrackSearchFilters && sortedTracks.length === 0
-                              ? undefined
-                              : viewConfig.trackTable.showImportActions
-                                ? handleEmptyImportFolder
-                                : undefined
-                          }
-                          onRowSelect={handleRowSelect}
-                          onRowDragStart={onRowDragStart}
-                          onRowDrag={onRowDrag}
-                          onRowDragEnd={onRowDragEnd}
-                          onRowContextMenu={handleRowContextMenu}
-                          onRowDoubleClick={handlePlayTrack}
+                          <span className="text-[var(--font-size-sm)]">{t("common.loading")}</span>
+                        </div>
+                      </div>
+                    ) : isArtistIndex ? (
+                      <ArtistIndexView
+                        items={artistIndexResults}
+                        profiles={artistProfiles}
+                        onSelect={handleOpenArtist}
+                      />
+                    ) : collectionIndexFacet ? (
+                      <CollectionIndexView
+                        facet={collectionIndexFacet}
+                        items={collectionIndexResults}
+                        onSelect={(value) => handleOpenCollectionValue(collectionIndexFacet, value)}
+                      />
+                    ) : isAlbumsView ? (
+                      <Suspense
+                        fallback={
+                          <div className="p-6 text-[13px] text-[var(--color-text-muted)]">
+                            {t("common.loading")}
+                          </div>
+                        }
+                      >
+                        <AlbumsView
+                          albums={albums}
+                          searchQuery={searchQuery}
+                          selectedAlbumId={selectedAlbumId}
+                          currentTrackId={currentTrack?.id ?? null}
+                          isPlaying={isPlaying}
+                          onSelectAlbum={handleSelectAlbum}
+                          onPlayTrack={handlePlayAlbumTrack}
+                          onPlayAlbum={handlePlayAlbum}
                           onTogglePlay={togglePlay}
-                          onOpenArtist={handleOpenArtist}
-                          onOpenAlbum={handleOpenTableAlbum}
-                          onOpenPlaylist={handleOpenPlaylist}
-                          onAlbumContextMenu={handleTableAlbumContextMenu}
-                          onColumnResize={handleColumnResize}
-                          onColumnAutoFit={autoFitColumn}
-                          onColumnReorder={reorderColumns}
-                          onHeaderContextMenu={openColumnsMenu}
-                          onSortChange={handleSortChange}
-                          onRatingChange={handleRatingChange}
+                          onPlayNext={playNext}
+                          onAddToQueue={addToQueue}
+                          onOpenArtist={(artistName) => {
+                            const artist = legacyArtistCredit(artistName);
+                            if (artist) handleOpenArtist(artist);
+                          }}
+                          onOpenGenre={(genre) => handleOpenCollectionValue("genres", genre)}
+                          onTracksContextMenu={handleAlbumTracksContextMenu}
+                          onImportFiles={handleEmptyImport}
+                          onImportFolder={handleEmptyImportFolder}
                           revealRequest={activeRevealTrackRequest}
                           onRevealHandled={handleRevealTrackHandled}
                         />
-                        <TrackSelectionBar
-                          selectedCount={selectedVisibleTrackIds.length}
-                          onPlay={handlePlaySelected}
-                          onMix={
-                            djMixEnabled
-                              ? () => {
-                                  void mixSelectedPair(selectedVisibleTrackIds);
-                                }
-                              : undefined
-                          }
-                          onPlayNext={() => playNext(selectedVisibleTrackIds)}
-                          onAddToQueue={() => addToQueue(selectedVisibleTrackIds)}
-                          onAnalyze={handleAnalyzeSelected}
-                          onEdit={handleEditSelected}
-                          onDelete={handleDeleteSelected}
-                          onClear={clearSelection}
-                          onRemoveFromPlaylist={
-                            viewConfig.type === "playlist" && viewConfig.playlist
-                              ? handleRemoveSelectedFromPlaylist
-                              : undefined
-                          }
-                        />
-                        {viewConfig.trackTable.banner === "inbox" && (
-                          <InboxBanner
-                            selectedCount={selectedIds.size}
-                            onAccept={handleAcceptTracks}
-                            onReject={handleRejectTracks}
+                      </Suspense>
+                    ) : (
+                      viewConfig.trackTable && (
+                        <>
+                          {isArtistDetail && selectedArtistName && (
+                            <ArtistDetailPanel
+                              artistName={selectedArtistName}
+                              profile={selectedArtistProfile}
+                              isLoading={selectedArtistProfileLoading}
+                              error={selectedArtistProfileError}
+                              trackCount={displayedTracks.length}
+                              albumCount={selectedArtistAlbumCount}
+                              onRefresh={() => {
+                                void loadArtistProfile(
+                                  selectedArtistName,
+                                  true,
+                                  selectedArtistTarget,
+                                );
+                              }}
+                              onChangePicture={() =>
+                                setArtistImageTarget(
+                                  selectedArtistTarget ?? legacyArtistCredit(selectedArtistName),
+                                )
+                              }
+                              onMerge={
+                                selectedArtistTarget && artistIndexItems.length > 1
+                                  ? () => setArtistMergeSource(selectedArtistTarget)
+                                  : undefined
+                              }
+                              onOpenSource={handleOpenArtistSource}
+                            />
+                          )}
+                          <TrackTable
+                            tracks={sortedTracks}
+                            columns={columns}
+                            playlistMembershipByTrackId={playlistMembershipByTrackId}
+                            emptyTitle={
+                              hasTrackSearchFilters && sortedTracks.length === 0
+                                ? t("search.noResults")
+                                : viewConfig.trackTable.emptyState.title
+                            }
+                            emptyDescription={
+                              hasTrackSearchFilters && sortedTracks.length === 0
+                                ? ""
+                                : viewConfig.trackTable.emptyState.description
+                            }
+                            emptyActionLabel={
+                              hasTrackSearchFilters && sortedTracks.length === 0
+                                ? undefined
+                                : viewConfig.trackTable.emptyState.primaryAction?.label
+                            }
+                            onEmptyAction={
+                              hasTrackSearchFilters && sortedTracks.length === 0
+                                ? undefined
+                                : viewConfig.trackTable.showImportActions
+                                  ? handleEmptyImport
+                                  : undefined
+                            }
+                            emptySecondaryActionLabel={
+                              hasTrackSearchFilters && sortedTracks.length === 0
+                                ? undefined
+                                : viewConfig.trackTable.emptyState.secondaryAction?.label
+                            }
+                            onEmptySecondaryAction={
+                              hasTrackSearchFilters && sortedTracks.length === 0
+                                ? undefined
+                                : viewConfig.trackTable.showImportActions
+                                  ? handleEmptyImportFolder
+                                  : undefined
+                            }
+                            onRowSelect={handleRowSelect}
+                            onRowDragStart={onRowDragStart}
+                            onRowDrag={onRowDrag}
+                            onRowDragEnd={onRowDragEnd}
+                            onRowContextMenu={handleRowContextMenu}
+                            onRowDoubleClick={handlePlayTrack}
+                            onTogglePlay={togglePlay}
+                            onOpenArtist={handleOpenArtist}
+                            onOpenAlbum={handleOpenTableAlbum}
+                            onOpenPlaylist={handleOpenPlaylist}
+                            onAlbumContextMenu={handleTableAlbumContextMenu}
+                            onColumnResize={handleColumnResize}
+                            onColumnAutoFit={autoFitColumn}
+                            onColumnReorder={reorderColumns}
+                            onHeaderContextMenu={openColumnsMenu}
+                            onSortChange={handleSortChange}
+                            onRatingChange={handleRatingChange}
+                            revealRequest={activeRevealTrackRequest}
+                            onRevealHandled={handleRevealTrackHandled}
                           />
-                        )}
-                      </>
-                    )
-                  )}
-                </section>
-              </div>
-            </>
-          }
-          detail={
-            <QueuePanel
-              collapsed={queuePanelCollapsed}
-              expanded={queuePanelExpanded}
-              onToggleExpanded={toggleQueuePanelExpanded}
-              queueTracks={queueTracks}
-              playingNextTracks={playingNextTracks}
-              allTracks={allTracks}
-              libraryTracks={tracks}
-              playlists={playlists}
-              currentTrack={currentTrack}
-              currentTrackDetails={
-                currentTrack ? allTracks.find((track) => track.id === currentTrack.id) : null
-              }
-              currentPlaylist={viewConfig.playlist}
-              onRemoveFromQueue={removeFromQueue}
-              onReorderQueue={reorderQueue}
-              onReorderPlayingNext={reorderPlayingNext}
-              onMovePlayingNextToQueue={movePlayingNextToQueue}
-              onClearQueue={clearQueue}
-              onReplaceQueue={setQueue}
-              onAddToQueue={addToQueue}
-              onCreatePlaylist={handleCreatePlaylist}
-              onPlayTrack={(trackId) => playTrackById(trackId)}
-              onPlayNext={(trackId) => playNext([trackId])}
-              currentPosition={currentPosition}
-              onSeek={(seconds) => void seek(seconds)}
-              onMixWithCurrent={
-                djMixEnabled
-                  ? (trackId) => {
-                      void mixCurrentWith(trackId);
-                    }
-                  : undefined
-              }
-            />
-          }
-        />
-        <PlayerBar
-          onTogglePlay={togglePlay}
-          onOpenCurrentTrack={handleOpenCurrentTrack}
-          onSeekChange={seek}
-          onVolumeChange={setVolume}
-          onSkipPrevious={handleSkipPrevious}
-          onSkipNext={handleSkipNext}
-          onRatingChange={handleRatingChange}
-          transition={djMixEnabled ? transition : null}
-        />
+                          <TrackSelectionBar
+                            selectedCount={selectedVisibleTrackIds.length}
+                            onPlay={handlePlaySelected}
+                            onMix={
+                              djMixEnabled
+                                ? () => {
+                                    void mixSelectedPair(selectedVisibleTrackIds);
+                                  }
+                                : undefined
+                            }
+                            onPlayNext={() => playNext(selectedVisibleTrackIds)}
+                            onAddToQueue={() => addToQueue(selectedVisibleTrackIds)}
+                            onAnalyze={handleAnalyzeSelected}
+                            onEdit={handleEditSelected}
+                            onDelete={handleDeleteSelected}
+                            onClear={clearSelection}
+                            onRemoveFromPlaylist={
+                              viewConfig.type === "playlist" && viewConfig.playlist
+                                ? handleRemoveSelectedFromPlaylist
+                                : undefined
+                            }
+                          />
+                          {viewConfig.trackTable.banner === "inbox" && (
+                            <InboxBanner
+                              selectedCount={selectedIds.size}
+                              onAccept={handleAcceptTracks}
+                              onReject={handleRejectTracks}
+                            />
+                          )}
+                        </>
+                      )
+                    )}
+                  </section>
+                </div>
+              </>
+            }
+            detail={
+              <QueuePanel
+                collapsed={queuePanelCollapsed}
+                expanded={queuePanelExpanded}
+                onToggleExpanded={toggleQueuePanelExpanded}
+                queueTracks={queueTracks}
+                playingNextTracks={playingNextTracks}
+                allTracks={allTracks}
+                libraryTracks={tracks}
+                playlists={playlists}
+                currentTrack={currentTrack}
+                currentTrackDetails={
+                  currentTrack ? allTracks.find((track) => track.id === currentTrack.id) : null
+                }
+                currentPlaylist={viewConfig.playlist}
+                onRemoveFromQueue={removeFromQueue}
+                onReorderQueue={reorderQueue}
+                onReorderPlayingNext={reorderPlayingNext}
+                onMovePlayingNextToQueue={movePlayingNextToQueue}
+                onClearQueue={clearQueue}
+                onReplaceQueue={setQueue}
+                onAddToQueue={addToQueue}
+                onCreatePlaylist={handleCreatePlaylist}
+                onPlayTrack={(trackId) => playTrackById(trackId)}
+                onPlayNext={(trackId) => playNext([trackId])}
+                currentPosition={currentPosition}
+                onSeek={(seconds) => void seek(seconds)}
+                onMixWithCurrent={
+                  djMixEnabled
+                    ? (trackId) => {
+                        void mixCurrentWith(trackId);
+                      }
+                    : undefined
+                }
+              />
+            }
+          />
+          <PlayerBar
+            onTogglePlay={togglePlay}
+            onOpenCurrentTrack={handleOpenCurrentTrack}
+            onSeekChange={seek}
+            onVolumeChange={setVolume}
+            onSkipPrevious={handleSkipPrevious}
+            onSkipNext={handleSkipNext}
+            onRatingChange={handleRatingChange}
+            transition={djMixEnabled ? transition : null}
+            onOpenMiniPlayer={() => setMiniPlayer(true)}
+          />
+        </div>
       </div>
     </div>
   );

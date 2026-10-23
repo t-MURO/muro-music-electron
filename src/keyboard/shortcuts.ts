@@ -9,6 +9,7 @@ export type ShortcutAction =
   | "mute"
   | "shuffle"
   | "repeat"
+  | "miniPlayer"
   | "rate0"
   | "rate1"
   | "rate2"
@@ -40,6 +41,7 @@ export const DEFAULT_KEYBOARD_SHORTCUTS: KeyboardShortcutMap = {
   mute: "KeyM",
   shuffle: "KeyS",
   repeat: "KeyR",
+  miniPlayer: "Mod+Shift+KeyM",
   rate0: "Digit0",
   rate1: "Digit1",
   rate2: "Digit2",
@@ -74,6 +76,7 @@ export const SHORTCUT_DEFINITIONS: Array<{
   { action: "mute", label: "Mute", group: "Playback" },
   { action: "shuffle", label: "Toggle shuffle", group: "Playback" },
   { action: "repeat", label: "Cycle repeat", group: "Playback" },
+  { action: "miniPlayer", label: "Toggle mini player", group: "Playback" },
   { action: "rate0", label: "Clear rating", group: "Selection" },
   { action: "rate1", label: "Rate 1", group: "Selection" },
   { action: "rate2", label: "Rate 2", group: "Selection" },
