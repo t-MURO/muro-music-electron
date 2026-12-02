@@ -55,8 +55,9 @@ export const createMiniPlayerController = ({ window, screen, onChange = () => un
     const workAreas = screen.getAllDisplays().map((display) => display.workArea);
     const currentWorkArea = screen.getDisplayMatching(restore.bounds).workArea;
     window.setMinimumSize(MINI_PLAYER_WIDTH.min, MINI_PLAYER_HEIGHT);
-    window.setMaximumSize(MINI_PLAYER_WIDTH.max, MINI_PLAYER_HEIGHT);
+    // On Windows, applying the maximum first can make setBounds undershoot the target height.
     window.setBounds(resolveMiniPlayerBounds(lastMiniBounds, workAreas, currentWorkArea));
+    window.setMaximumSize(MINI_PLAYER_WIDTH.max, MINI_PLAYER_HEIGHT);
     window.setAlwaysOnTop(true, "floating");
     onChange(true);
     return true;
