@@ -7,7 +7,7 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-artifacts-${{ github.ref }}
@@ -17,36 +17,10 @@ env:
   CI: "true"
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
   NEO_KEYFINDER_VERSION: "v0.1.2"
-  PUBLISH_MODE: ${{ github.event_name == 'push' && 'onTagOrDraft' || 'never' }}
 
 jobs:
-  prepare_release:
-    name: Prepare tagged release
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Create draft release
-        if: github.event_name == 'push'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --draft \
-              --verify-tag \
-              --title "Muro Music $RELEASE_TAG"
-          fi
-
-      - name: Keep manual builds unpublished
-        if: github.event_name == 'workflow_dispatch'
-        run: echo "Manual workflow runs produce Actions artifacts only."
-
   windows:
     name: Windows x64 installer
-    needs: prepare_release
     runs-on: windows-2022
     timeout-minutes: 120
 
@@ -79,28 +53,28 @@ jobs:
           node scripts/verify-packaged-resources.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build and publish NSIS installer
+      - name: Build NSIS installer
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node scripts/stage-packaged-resources.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-packaged-resources.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npx --no-install electron-builder --win nsis --publish "$env:PUBLISH_MODE"
+          npx --no-install electron-builder --win nsis --x64 --publish never '-c.artifactName=Muro-Music-Setup-${version}.${ext}'
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: muro-music-windows-x64
-          path: dist/*.exe
+          path: |
+            dist/Muro-Music-Setup-*.exe
+            dist/Muro-Music-Setup-*.exe.blockmap
+            dist/latest.yml
           if-no-files-found: error
           retention-days: 14
 
   macos:
     name: macOS DMG
-    needs: prepare_release
     runs-on: macos-15
     timeout-minutes: 120
 
@@ -129,19 +103,79 @@ jobs:
           npm run verify:release
           node scripts/verify-packaged-resources.cjs
 
-      - name: Build and publish DMG
+      - name: Build DMG
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node scripts/stage-packaged-resources.cjs
           node scripts/verify-packaged-resources.cjs
-          npx --no-install electron-builder --mac dmg --publish "$PUBLISH_MODE"
+          npx --no-install electron-builder --mac dmg --arm64 --publish never '-c.artifactName=Muro-Music-${version}-${arch}.${ext}'
 
       - name: Upload macOS DMG
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: muro-music-macos
-          path: dist/*.dmg
+          path: |
+            dist/Muro-Music-*-arm64.dmg
+            dist/Muro-Music-*-arm64.dmg.blockmap
+            dist/latest-mac.yml
           if-no-files-found: error
           retention-days: 14
+
+  attach_release_assets:
+    name: Attach assets to tagged release
+    if: github.event_name == 'push'
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download installers and update metadata
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: muro-music-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Attach assets to one release
+        shell: bash
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          files=(
+            "Muro-Music-Setup-$version.exe"
+            "Muro-Music-Setup-$version.exe.blockmap"
+            "Muro-Music-$version-arm64.dmg"
+            "Muro-Music-$version-arm64.dmg.blockmap"
+            latest.yml
+            latest-mac.yml
+          )
+          for file in "${files[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "Missing or empty release artifact: $file" >&2
+              exit 1
+            fi
+          done
+
+          if ! existing=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | [.name, (.digest // "unknown")] | @tsv'); then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --draft --verify-tag --title "Muro Music $RELEASE_TAG" "${files[@]}"
+          else
+            pending=()
+            for file in "${files[@]}"; do
+              digest=$(awk -F '\t' -v name="$file" '$1 == name { print $2 }' <<< "$existing")
+              if [[ -z "$digest" ]]; then
+                pending+=("$file")
+              elif [[ "$digest" != "sha256:$(sha256sum "$file" | cut -d ' ' -f1)" ]]; then
+                echo "Release already contains a different asset: $file" >&2
+                exit 1
+              fi
+            done
+            if (( ${#pending[@]} )); then
+              gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${pending[@]}"
+            fi
+          fi
