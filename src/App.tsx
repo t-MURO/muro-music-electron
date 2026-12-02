@@ -178,6 +178,8 @@ const SmartCrateModal = lazy(() =>
   })),
 );
 
+const EMPTY_TRACKS: Track[] = [];
+
 const shuffleTrackIds = (trackIds: string[]) => {
   const shuffled = [...trackIds];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
@@ -453,7 +455,7 @@ function App() {
   });
 
   // Filtering and sorting
-  const displayedTracks = viewConfig.trackTable?.tracks ?? [];
+  const displayedTracks = viewConfig.trackTable?.tracks ?? EMPTY_TRACKS;
   const {
     profiles: artistProfiles,
     loadingKeys: artistProfileLoadingKeys,
@@ -1417,14 +1419,18 @@ function App() {
     [deleteSmartCrate, navigateToView, smartCrates, view],
   );
 
-  useEffect(() => {
-    const available = new Set(playlists.map((playlist) => playlist.id));
-    setSelectedPlaylistIds((current) => {
-      const next = new Set([...current].filter((id) => available.has(id)));
-      if (next.size === current.size) return current;
-      return next;
-    });
-  }, [playlists]);
+  useEffect(
+    () =>
+      useLibraryStore.subscribe((state, previous) => {
+        if (state.playlists === previous.playlists) return;
+        const available = new Set(state.playlists.map((playlist) => playlist.id));
+        setSelectedPlaylistIds((current) => {
+          const next = new Set([...current].filter((id) => available.has(id)));
+          return next.size === current.size ? current : next;
+        });
+      }),
+    [],
+  );
 
   const handlePlaylistSelectionChange = useCallback((ids: string[]) => {
     setSelectedPlaylistIds(new Set(ids));

@@ -63,10 +63,6 @@ export const useFileImport = ({
   const setImportProgress = useUIStore((s) => s.setImportProgress);
   const watchedFolder = useSettingsStore((s) => s.watchedFolder);
 
-  // Ref to access current pending drop
-  const pendingPlaylistDropRef = useRef<PlaylistDropOperation | null>(null);
-  pendingPlaylistDropRef.current = pendingPlaylistDrop;
-
   const executePlaylistDrop = useCallback(
     async (playlistId: string, payload: string[]) => {
       // Capture the current state before executing
@@ -151,12 +147,12 @@ export const useFileImport = ({
   );
 
   const confirmPlaylistDropOperation = useCallback(() => {
-    const pending = pendingPlaylistDropRef.current;
+    const pending = useUIStore.getState().pendingPlaylistDrop;
     if (!pending) {
       return;
     }
-    void executePlaylistDrop(pending.playlistId, pending.trackIds);
     setPendingPlaylistDrop(null);
+    void executePlaylistDrop(pending.playlistId, pending.trackIds);
   }, [executePlaylistDrop, setPendingPlaylistDrop]);
 
   const cancelPlaylistDropOperation = useCallback(() => {

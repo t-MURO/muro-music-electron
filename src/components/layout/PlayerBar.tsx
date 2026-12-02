@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
   ArrowRight,
   Blend,
@@ -22,6 +22,8 @@ import { RatingCell } from "../library/RatingCell";
 import { OutputMenu } from "../player/OutputMenu";
 import { SleepTimerMenu } from "../player/SleepTimerMenu";
 import { WaveformSeekBar } from "../player/WaveformSeekBar";
+
+const EMPTY_PEAKS: number[] = [];
 
 const formatTime = (seconds: number) => {
   const mins = Math.floor(seconds / 60);
@@ -63,39 +65,41 @@ export const PlayerBar = ({
   const toggleRepeat = usePlaybackStore((state) => state.toggleRepeat);
   const libraryTracks = useLibraryStore((state) => state.tracks);
   const inboxTracks = useLibraryStore((state) => state.inboxTracks);
-  const trackDetails = currentTrack
-    ? [...libraryTracks, ...inboxTracks].find((track) => track.id === currentTrack.id)
-    : undefined;
+  const trackId = currentTrack?.id;
+  const trackDetails = useMemo(
+    () =>
+      trackId
+        ? (libraryTracks.find((track) => track.id === trackId) ??
+          inboxTracks.find((track) => track.id === trackId))
+        : undefined,
+    [inboxTracks, libraryTracks, trackId],
+  );
 
   const [isSeeking, setIsSeeking] = useState(false);
   const [seekValue, setSeekValue] = useState(0);
-  const [peaks, setPeaks] = useState<number[]>([]);
-  const [waveformLoading, setWaveformLoading] = useState(false);
+  const [waveform, setWaveform] = useState<{ sourcePath: string; peaks: number[] } | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
   const isSeekingRef = useRef(false);
+  const sourcePath = currentTrack?.sourcePath;
+  const currentWaveform = waveform?.sourcePath === sourcePath ? waveform : null;
 
   useEffect(() => {
+    if (!sourcePath) return;
     let cancelled = false;
-    setPeaks([]);
-    if (!currentTrack?.sourcePath)
-      return () => {
-        cancelled = true;
-      };
-    setWaveformLoading(true);
-    getAudioWaveform(currentTrack.sourcePath, 768)
+    getAudioWaveform(sourcePath, 768)
       .then((result) => {
-        if (!cancelled) setPeaks(Array.isArray(result.peaks) ? result.peaks : []);
+        if (!cancelled) {
+          setWaveform({ sourcePath, peaks: Array.isArray(result.peaks) ? result.peaks : [] });
+        }
       })
       .catch((error) => {
         console.warn("Could not generate playback waveform", error);
-      })
-      .finally(() => {
-        if (!cancelled) setWaveformLoading(false);
+        if (!cancelled) setWaveform({ sourcePath, peaks: [] });
       });
     return () => {
       cancelled = true;
     };
-  }, [currentTrack?.sourcePath]);
+  }, [sourcePath]);
 
   const displayPosition = isSeeking ? seekValue : currentPosition;
   const progress =
@@ -337,7 +341,7 @@ export const PlayerBar = ({
             {formatTime(displayPosition)}
           </span>
           <WaveformSeekBar
-            peaks={peaks}
+            peaks={currentWaveform?.peaks ?? EMPTY_PEAKS}
             progress={progress}
             duration={duration}
             displayPosition={displayPosition}
@@ -351,7 +355,7 @@ export const PlayerBar = ({
             {formatTime(duration)}
           </span>
         </div>
-        {waveformLoading && (
+        {sourcePath && !currentWaveform && (
           <span className="sr-only" role="status">
             {t("player.waveform.generating")}
           </span>

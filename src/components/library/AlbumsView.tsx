@@ -168,7 +168,7 @@ const AlbumDetail = ({
   const trackIds = album.tracks.map((track) => track.id);
   const currentAlbumIsActive = album.tracks.some((track) => track.id === currentTrackId);
   const currentAlbumIsPlaying = isPlaying && currentAlbumIsActive;
-  let previousDisc: number | undefined;
+  const hasMultipleDiscs = album.tracks.some((track) => (track.discNumber ?? 1) > 1);
 
   useEffect(() => {
     if (!revealRequest || !album.tracks.some((track) => track.id === revealRequest.trackId)) return;
@@ -267,8 +267,7 @@ const AlbumDetail = ({
         {album.tracks.map((track, index) => {
           const disc = track.discNumber ?? 1;
           const showDisc =
-            album.tracks.some((item) => (item.discNumber ?? 1) > 1) && disc !== previousDisc;
-          previousDisc = disc;
+            hasMultipleDiscs && (index === 0 || disc !== (album.tracks[index - 1].discNumber ?? 1));
           const isCurrent = track.id === currentTrackId;
           return (
             <div key={track.id}>

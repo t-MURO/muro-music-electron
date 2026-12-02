@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import Database from "better-sqlite3";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { capturePlaylistState } from "./history.mjs";
@@ -113,34 +114,63 @@ const validateSmartCrates = (smartCratesJson) => {
   return normalized;
 };
 
-export const createLibraryBackup = async ({
+export const createLibraryBackup = async (options) => {
+  const dbPath = path.resolve(options.dbPath);
+  // Create or migrate the library on its owning connection before the worker reads it.
+  openDatabase(dbPath);
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./backupWorker.mjs", import.meta.url), {
+      workerData: { ...options, dbPath },
+    });
+    let result;
+    worker.once("message", (message) => {
+      result = message;
+    });
+    worker.once("error", reject);
+    worker.once("exit", (code) => {
+      if (code === 0 && result) resolve(result);
+      else reject(new Error(`Backup worker exited without a result (code ${code})`));
+    });
+  });
+};
+
+export const writeLibraryBackup = async ({
   dbPath,
   destinationPath,
   settingsJson,
   smartCratesJson,
 }) => {
-  const resolvedDbPath = path.resolve(dbPath);
   const resolvedDestination = path.resolve(destinationPath);
-  const db = openDatabase(resolvedDbPath);
   const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "muro-backup-"));
   const snapshotPath = path.join(tempDir, "muro.db");
 
   try {
-    await db.backup(snapshotPath);
+    const source = new Database(dbPath, { readonly: true });
+    try {
+      await source.backup(snapshotPath);
+    } finally {
+      source.close();
+    }
+
+    let artworkPaths;
+    let playlistState;
+    let libraryCounts;
     const portableSnapshot = new Database(snapshotPath);
     try {
       portableSnapshot.prepare("DELETE FROM app_metadata WHERE key = 'library_root'").run();
       // Pending scrobbles belong to this installation; restoring them would
       // send plays a second time once they have already gone out from here.
       portableSnapshot.prepare("DELETE FROM scrobble_queue").run();
+      artworkPaths = collectArtworkPaths(portableSnapshot);
+      playlistState = capturePlaylistState(portableSnapshot);
+      libraryCounts = countLibrary(portableSnapshot);
     } finally {
       portableSnapshot.close();
     }
-    const artworkPaths = collectArtworkPaths(db);
     const artworkIndex = [];
     const archiveEntries = {
       "database/muro.db": new Uint8Array(await fs.promises.readFile(snapshotPath)),
-      "playlists/playlists.json": strToU8(JSON.stringify(capturePlaylistState(db), null, 2)),
+      "playlists/playlists.json": strToU8(JSON.stringify(playlistState, null, 2)),
       "settings/muro-settings.json": strToU8(sanitizeSettings(settingsJson)),
       "settings/muro-smart-crates.json": strToU8(validateSmartCrates(smartCratesJson)),
     };
@@ -164,7 +194,7 @@ export const createLibraryBackup = async ({
       playlistFile: "playlists/playlists.json",
       artworkIndexFile: "artwork/index.json",
       counts: {
-        ...countLibrary(db),
+        ...libraryCounts,
         artworkFiles: artworkIndex.length,
         smartCrates: safeJson(smartCratesJson, {})?.state?.smartCrates?.length ?? 0,
       },

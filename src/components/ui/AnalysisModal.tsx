@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@muro/desktop/runtime";
@@ -113,13 +113,31 @@ export const AnalysisModal = ({
     stopWaitingRef.current?.();
   }, []);
 
+  const readJobInputs = useEffectEvent(() => ({
+    tracks,
+    analysisNotation,
+    analysisCustomCodes,
+    analysisDelimiter,
+    analysisOutputs,
+    analysisPerformance,
+  }));
+
   // Run one native KeyFinder job per jobId. Keyed on the job rather than the
   // tracks array so library updates while it runs (including the ones the
   // analysis causes) neither cancel it nor clear its results.
   useEffect(() => {
+    const {
+      tracks,
+      analysisNotation,
+      analysisCustomCodes,
+      analysisDelimiter,
+      analysisOutputs,
+      analysisPerformance,
+    } = readJobInputs();
     if (!isOpen || tracks.length === 0) {
       return;
     }
+    const activeJobIds = activeJobIdsRef.current;
 
     analysisIndexRef.current = new Map(tracks.map((track, index) => [track.id, index]));
     setAnalyses(
@@ -247,7 +265,7 @@ export const AnalysisModal = ({
             updateAggregateEta();
           } else if (event.event === "jobFinished") {
             finishedJobs.add(event.jobId);
-            activeJobIdsRef.current.delete(event.jobId);
+            activeJobIds.delete(event.jobId);
             finishResolvers.get(event.jobId)?.();
             finishResolvers.delete(event.jobId);
           }
@@ -285,10 +303,10 @@ export const AnalysisModal = ({
                 return;
               }
               if (!finishedJobs.has(started.jobId)) {
-                activeJobIdsRef.current.add(started.jobId);
+                activeJobIds.add(started.jobId);
                 await new Promise<void>((resolve) => {
                   if (finishedJobs.has(started.jobId)) {
-                    activeJobIdsRef.current.delete(started.jobId);
+                    activeJobIds.delete(started.jobId);
                     resolve();
                   } else {
                     finishResolvers.set(started.jobId, resolve);
@@ -372,11 +390,10 @@ export const AnalysisModal = ({
       if (stopWaitingRef.current === stopWaiting) stopWaitingRef.current = null;
       removeListener?.();
       stopWaiting();
-      const activeJobIds = [...activeJobIdsRef.current];
-      activeJobIdsRef.current.clear();
       for (const nativeJobId of activeJobIds) {
         void cancelTrackAnalysis(nativeJobId).catch(() => undefined);
       }
+      activeJobIds.clear();
       // The disposed run skips its own cleanup, so never leave it spinning.
       setIsAnalyzing(false);
     };

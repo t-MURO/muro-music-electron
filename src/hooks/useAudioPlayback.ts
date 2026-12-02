@@ -92,14 +92,6 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
   const onTrackEndRef = useRef(onTrackEnd);
   const onMediaControlRef = useRef(onMediaControl);
   const latestGlobalMediaControlRef = useRef<Map<string, number>>(new Map());
-  const pendingMediaSessionControlsRef = useRef<
-    Set<{
-      group: string;
-      receivedAt: number;
-      timeoutId: number;
-    }>
-  >(new Set());
-
   useEffect(() => {
     onTrackEndRef.current = onTrackEnd;
   }, [onTrackEnd]);
@@ -138,6 +130,7 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
   useEffect(() => {
     let cancelled = false;
     let removeListeners: (() => void) | null = null;
+    const pendingMediaSessionControls = new Set<{ group: string; timeoutId: number }>();
 
     const handleRemoteMediaStatus = (
       protocol: RemoteOutputProtocol,
@@ -206,10 +199,10 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
 
           if (source === "global-shortcut") {
             latestGlobalMediaControlRef.current.set(group, receivedAt);
-            for (const pending of pendingMediaSessionControlsRef.current) {
+            for (const pending of pendingMediaSessionControls) {
               if (pending.group !== group) continue;
               window.clearTimeout(pending.timeoutId);
-              pendingMediaSessionControlsRef.current.delete(pending);
+              pendingMediaSessionControls.delete(pending);
             }
             onMediaControlRef.current?.(action);
             return;
@@ -225,12 +218,12 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
               timeoutId: 0,
             };
             pending.timeoutId = window.setTimeout(() => {
-              pendingMediaSessionControlsRef.current.delete(pending);
+              pendingMediaSessionControls.delete(pending);
               const globalAfterEvent = latestGlobalMediaControlRef.current.get(group) ?? -Infinity;
               if (globalAfterEvent >= receivedAt && globalAfterEvent - receivedAt < 250) return;
               onMediaControlRef.current?.(action);
             }, 60);
-            pendingMediaSessionControlsRef.current.add(pending);
+            pendingMediaSessionControls.add(pending);
             return;
           }
 
@@ -295,12 +288,12 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
     return () => {
       cancelled = true;
       removeListeners?.();
-      for (const pending of pendingMediaSessionControlsRef.current) {
+      for (const pending of pendingMediaSessionControls) {
         window.clearTimeout(pending.timeoutId);
       }
-      pendingMediaSessionControlsRef.current.clear();
+      pendingMediaSessionControls.clear();
     };
-  }, [setCurrentPosition, setTransition, updateFromPlaybackState]);
+  }, [setCurrentPosition, setDuration, setIsPlaying, setTransition, updateFromPlaybackState]);
 
   useEffect(() => {
     if (!seekMode) {
@@ -311,11 +304,12 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
     });
   }, [seekMode]);
 
+  const currentTrackId = currentTrack?.id;
   useEffect(() => {
-    if (!currentTrack || isRemoteOutputActive()) return;
+    if (!currentTrackId || isRemoteOutputActive()) return;
     const library = useLibraryStore.getState();
     const track = [...library.tracks, ...library.inboxTracks].find(
-      (candidate) => candidate.id === currentTrack.id,
+      (candidate) => candidate.id === currentTrackId,
     );
     if (!track) return;
     void playbackSetTrackGain(
@@ -325,7 +319,7 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
         preventClipping: replayGainPreventClipping,
       }),
     ).catch(() => undefined);
-  }, [currentTrack?.id, replayGainMode, replayGainPreampDb, replayGainPreventClipping]);
+  }, [currentTrackId, replayGainMode, replayGainPreampDb, replayGainPreventClipping]);
 
   // Restore the persisted local output device once at startup.
   useEffect(() => {

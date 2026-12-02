@@ -71,19 +71,14 @@ export const usePlayTracking = ({ currentPosition, allTracks }: UsePlayTrackingA
 
   useEffect(() => {
     const trackId = currentTrack?.id ?? null;
-    const session = sessionRef.current;
+    let session = sessionRef.current;
     if (trackId !== session.trackId) {
       flushSession(session);
-      sessionRef.current = createSession(trackId, currentPosition);
+      session = createSession(trackId, currentPosition);
+      sessionRef.current = session;
       if (trackId) startPlaySession(trackId);
-      return;
     }
-    session.lastPosition = currentPosition;
-  }, [currentTrack?.id, startPlaySession]);
-
-  useEffect(() => {
-    let session = sessionRef.current;
-    if (!currentTrack || currentTrack.id !== session.trackId) return;
+    if (!currentTrack) return;
     if (session.counted && isPlayRestart(session.lastPosition, currentPosition)) {
       // The same track started over after its play was counted: this is a
       // new play of it, not more listening time for the previous one.
@@ -180,5 +175,6 @@ export const usePlayTracking = ({ currentPosition, allTracks }: UsePlayTrackingA
     setInboxTracks,
     setRecentlyPlayedTracks,
     setTracks,
+    startPlaySession,
   ]);
 };
