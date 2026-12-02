@@ -18,6 +18,7 @@ import {
   Tags,
   type LucideIcon,
 } from "lucide-react";
+import { version } from "../../../package.json";
 import { t, type Locale } from "../../i18n";
 import { openExternal } from "../../desktop/shell";
 import { MIX_BAR_OPTIONS } from "../../lib/mix/config";
@@ -542,9 +543,10 @@ export const SettingsPanel = ({
           )}
         </nav>
 
-        <p className="hidden border-t border-[var(--color-border-light)] px-4 py-3 text-[10px] leading-relaxed text-[var(--color-text-muted)] md:block">
-          Changes are saved automatically.
-        </p>
+        <div className="hidden border-t border-[var(--color-border-light)] px-4 py-3 text-[10px] leading-relaxed text-[var(--color-text-muted)] md:block">
+          <p>Changes are saved automatically.</p>
+          <p>Version: v{version}</p>
+        </div>
       </aside>
 
       <div className="min-h-0 flex-1 overflow-y-auto" data-settings-content>
