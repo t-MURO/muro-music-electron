@@ -704,6 +704,7 @@
   "scrobble.dropped": "{count} abgelehnte Wiedergaben wurden verworfen. Zuletzt: {track} ({reason})",
   "scrobble.storage.session": "Dieses System bietet keinen sicheren Speicher für Zugangsdaten, daher bleiben Verbindungen nur bis zum Beenden von Muro Music bestehen.",
   "scrobble.lastfm.description": "Die Anmeldung erfolgt über die Last.fm-Website. Verwendet den Last.fm-API-Schlüssel aus den Künstlerinformationen zusammen mit dem zugehörigen Shared Secret.",
+  "scrobble.lastfm.keyRequired": "Für einen neuen Last.fm-API-Schlüssel ist Pro erforderlich. Trage einen vorhandenen Schlüssel unter Künstlerinformationen ein, um Wiedergaben zu scrobbeln.",
   "scrobble.lastfm.apiKeyMissing": "Trage zuerst deinen Last.fm-API-Schlüssel unter Künstlerinformationen ein.",
   "scrobble.lastfm.sharedSecret": "Gemeinsames Geheimnis (Shared Secret)",
   "scrobble.lastfm.sharedSecret.placeholder": "Shared Secret deines Last.fm-API-Kontos einfügen",

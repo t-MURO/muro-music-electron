@@ -704,6 +704,7 @@
   "scrobble.dropped": "{count} refused plays were dropped. Latest: {track} ({reason})",
   "scrobble.storage.session": "This system has no secure credential storage, so connections are kept only until Muro Music closes.",
   "scrobble.lastfm.description": "Signs in through the Last.fm website. Uses the Last.fm API key from Artist information together with its shared secret.",
+  "scrobble.lastfm.keyRequired": "Creating a Last.fm API key requires Pro. To scrobble with an existing key, add it under Artist information.",
   "scrobble.lastfm.apiKeyMissing": "Add your Last.fm API key under Artist information first.",
   "scrobble.lastfm.sharedSecret": "Shared secret",
   "scrobble.lastfm.sharedSecret.placeholder": "Paste the shared secret of your Last.fm API account",

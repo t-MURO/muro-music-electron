@@ -1345,6 +1345,31 @@ app.whenReady().then(async () => {
         const showKeyReady =
           document.querySelector("[data-acoustid-client-key]")?.getAttribute("type") === "text";
 
+        const lastFmCard = document.querySelector('[data-scrobble-service="lastfm"]');
+        const lastFmSecret = lastFmCard?.querySelector("[data-lastfm-shared-secret]");
+        const lastFmConnect = lastFmCard?.querySelector("[data-lastfm-connect]");
+        const lastFmKey = document.querySelector("[data-lastfm-api-key]");
+        await requireCondition("Last.fm setup locked without an API key", () => Boolean(
+          lastFmCard?.textContent?.includes("requires Pro") &&
+          lastFmSecret?.matches(":disabled") &&
+          lastFmConnect?.matches(":disabled") &&
+          document.querySelector("[data-listenbrainz-token]:enabled")
+        ));
+        const setInputValue = (input, value) => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        setInputValue(lastFmKey, "smoke-lastfm-key");
+        await requireCondition("Last.fm shared secret editable with a key", () =>
+          lastFmSecret?.matches(":enabled")
+        );
+        setInputValue(lastFmSecret, "smoke-lastfm-secret");
+        await requireCondition("Last.fm connect available with credentials", () =>
+          lastFmConnect?.matches(":enabled")
+        );
+        setInputValue(lastFmSecret, "");
+        setInputValue(lastFmKey, "");
+
         document.querySelector('[data-settings-tab="library"]')?.click();
         await waitForCondition(() => Boolean(
           document.querySelector('[data-settings-page="library"]') &&

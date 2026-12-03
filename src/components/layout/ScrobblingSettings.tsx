@@ -101,6 +101,7 @@ type ServiceCardProps = {
   service: ScrobbleServiceId;
   status: ScrobbleServiceStatus | undefined;
   description: string;
+  disabled?: boolean;
   busy: boolean;
   onToggle: (enabled: boolean) => void;
   onDisconnect: () => void;
@@ -113,6 +114,7 @@ const ServiceCard = ({
   service,
   status,
   description,
+  disabled = false,
   busy,
   onToggle,
   onDisconnect,
@@ -161,7 +163,11 @@ const ServiceCard = ({
           {badge.text}
         </span>
       </div>
-      <div className="space-y-3 border-t border-[var(--color-border-light)] px-4 py-4">
+      <fieldset
+        aria-label={label}
+        className={`min-w-0 space-y-3 border-t border-[var(--color-border-light)] px-4 py-4${disabled ? " grayscale opacity-60" : ""}`}
+        disabled={disabled}
+      >
         <label className="flex items-center gap-3">
           <input
             checked={Boolean(status?.enabled)}
@@ -235,7 +241,7 @@ const ServiceCard = ({
             })}
           </p>
         )}
-      </div>
+      </fieldset>
     </div>
   );
 };
@@ -349,6 +355,9 @@ export const ScrobblingSettings = () => {
   const lastFm = status?.lastfm;
   const listenBrainz = status?.listenbrainz;
   const lastFmReady = Boolean(lastFmApiKey && lastFmSharedSecret);
+  const lastFmSetupLocked = !(
+    lastFmApiKey || lastFm?.connected || lastFm?.userName || lastFm?.awaitingAuthorization
+  );
 
   return (
     <div className="space-y-3" data-scrobbling-settings>
@@ -361,7 +370,8 @@ export const ScrobblingSettings = () => {
 
       <ServiceCard
         busy={busy === "lastfm"}
-        description={t("scrobble.lastfm.description")}
+        description={t(lastFmSetupLocked ? "scrobble.lastfm.keyRequired" : "scrobble.lastfm.description")}
+        disabled={lastFmSetupLocked}
         onDisconnect={() => void disconnect("lastfm")}
         onRetry={() => void retry("lastfm")}
         onToggle={(enabled) => void toggle("lastfm", enabled)}
@@ -382,7 +392,7 @@ export const ScrobblingSettings = () => {
             placeholder={t("scrobble.lastfm.sharedSecret.placeholder")}
             value={lastFmSharedSecret}
           />
-          {!lastFmApiKey && (
+          {!lastFmApiKey && !lastFmSetupLocked && (
             <p className={warningTextClass}>{t("scrobble.lastfm.apiKeyMissing")}</p>
           )}
           <button
