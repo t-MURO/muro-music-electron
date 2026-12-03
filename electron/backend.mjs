@@ -22,6 +22,7 @@ import {
   technicalTrackFields,
 } from "./database.mjs";
 import { createLibraryBackup, restoreLibraryBackup } from "./dataArchive.mjs";
+import { validateTrackCues } from "./trackCues.mjs";
 import { createLyricsService } from "./lyrics.mjs";
 import { createAutomaticBackups, SAFETY_BACKUP_FAILED } from "./automaticBackups.mjs";
 import {
@@ -1669,6 +1670,15 @@ export const createBackend = ({
       );
       // BPM and key are searchable, so the index must see the new values.
       refreshSearchText(db, trackId);
+    },
+    update_track_cues: ({ dbPath, trackId, cues }) => {
+      if (typeof trackId !== "string" || !trackId) throw new Error("A track is required");
+      const db = openDatabase(dbPath);
+      const row = db.prepare("SELECT duration_seconds FROM tracks WHERE id = ?").get(trackId);
+      if (!row) throw new Error("The track is no longer in the library");
+      const saved = validateTrackCues(cues, row.duration_seconds);
+      db.prepare("UPDATE tracks SET dj_cues_json = ? WHERE id = ?").run(JSON.stringify(saved), trackId);
+      return saved;
     },
     update_track_beat_grid: ({ dbPath, trackId, beatGridJson }) => {
       const invalid = () => new Error("Invalid beat grid payload");

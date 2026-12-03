@@ -2615,7 +2615,7 @@ function App() {
                 playlists={playlists}
                 currentTrack={currentTrack}
                 currentTrackDetails={
-                  currentTrack ? allTracks.find((track) => track.id === currentTrack.id) : null
+                  currentTrack ? allTracksById.get(currentTrack.id) : null
                 }
                 currentPlaylist={viewConfig.playlist}
                 onRemoveFromQueue={removeFromQueue}

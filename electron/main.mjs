@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createBackend } from "./backend.mjs";
 import { createDatabaseLocationStore, isSqliteDatabaseFile } from "./databaseLocation.mjs";
+import { addTaskbarPlaybackButtons, createPlaybackTray } from "./desktopPlaybackControls.mjs";
 import { createMediaProtocolHandler } from "./fileProtocol.mjs";
 import { createKeyFinderService } from "./keyfinder.mjs";
 import { registerMediaShortcuts } from "./mediaShortcuts.mjs";
@@ -55,6 +56,7 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow = null;
 let miniPlayer = null;
+let playbackTray = null;
 let backend = null;
 let databaseLocation = null;
 let mediaShortcutRegistration = null;
@@ -109,17 +111,16 @@ const unregisterApplicationMediaShortcuts = () => {
   mediaShortcutRegistration = null;
 };
 
+const sendMediaAction = (action, source) => {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
+  mainWindow.webContents.send("muro:event", "muro://media-control", { action, source });
+};
+
 const registerApplicationMediaShortcuts = () => {
   if (mediaShortcutRegistration) return;
   mediaShortcutRegistration = registerMediaShortcuts({
     globalShortcut,
-    onAction: (action) => {
-      if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
-      mainWindow.webContents.send("muro:event", "muro://media-control", {
-        action,
-        source: "global-shortcut",
-      });
-    },
+    onAction: (action) => sendMediaAction(action, "global-shortcut"),
   });
 };
 
@@ -145,6 +146,9 @@ const createWindow = async () => {
     },
   });
   const createdWindow = mainWindow;
+  createdWindow.once("ready-to-show", () => {
+    addTaskbarPlaybackButtons(createdWindow, (action) => sendMediaAction(action, "taskbar"));
+  });
   createdWindow.on("closed", () => {
     if (mainWindow === createdWindow) {
       mainWindow = null;
@@ -196,6 +200,20 @@ const createWindow = async () => {
     await mainWindow.loadFile(productionRendererPath);
   }
   registerApplicationMediaShortcuts();
+};
+
+const revealPlayer = async (small) => {
+  try {
+    if (!mainWindow) await createWindow();
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (small) miniPlayer?.enter();
+    else miniPlayer?.exit();
+    mainWindow.show();
+    mainWindow.focus();
+  } catch (error) {
+    console.error("Failed to show the player:", error);
+  }
 };
 
 const startApplication = async () => {
@@ -532,11 +550,20 @@ const startApplication = async () => {
   });
 
   await createWindow();
+  try {
+    playbackTray = createPlaybackTray({
+      icon: createFileDragIcon(),
+      showWindow: () => void revealPlayer(false),
+      showMiniPlayer: () => void revealPlayer(true),
+      hideWindow: () => mainWindow?.hide(),
+      sendAction: (action) => sendMediaAction(action, "tray"),
+    });
+  } catch (error) {
+    console.warn("The desktop tray is unavailable:", error);
+  }
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      void createWindow().catch((error) => {
-        console.error("Failed to recreate the application window:", error);
-      });
+    if (!mainWindow?.isVisible()) {
+      void revealPlayer(false);
     }
   });
 };
@@ -558,5 +585,6 @@ app.on("before-quit", () => {
   backend?.close();
 });
 app.on("will-quit", () => {
+  playbackTray?.destroy();
   unregisterApplicationMediaShortcuts();
 });

@@ -1097,6 +1097,22 @@ try {
   assert.equal(snapshot.inbox.length, 2);
   assert.equal(snapshot.library.length, 0);
 
+  const trackCues = {
+    points: [4.25, 16],
+    loops: [{ startSec: 8, endSec: 12 }],
+    mixInSec: 4.25,
+    introEndSec: 20,
+    outroStartSec: 80,
+  };
+  assert.deepEqual(await backend.invoke("update_track_cues", { trackId: "track-1", cues: trackCues }), trackCues);
+  await assert.rejects(async () =>
+    backend.invoke("update_track_cues", {
+      trackId: "track-1",
+      cues: { ...trackCues, loops: [{ startSec: 12, endSec: 8 }] },
+    }), /Invalid track cues/);
+  snapshot = await backend.invoke("load_tracks");
+  assert.deepEqual(JSON.parse(snapshot.inbox.find((track) => track.id === "track-1").dj_cues_json), trackCues);
+
   const acceptedTracks = await backend.invoke("accept_tracks", {
     dbPath,
     trackIds: ["track-1", "track-2"],

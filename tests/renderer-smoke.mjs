@@ -122,6 +122,15 @@ const smokeTracks = Array.from({ length: 250 }, (_, index) => ({
       })
     : null,
   rating: 0,
+  dj_cues_json: index === 1
+    ? JSON.stringify({
+        points: [0.1],
+        loops: [{ startSec: 0.1, endSec: 1.7 }],
+        mixInSec: 0.1,
+        introEndSec: null,
+        outroStartSec: null,
+      })
+    : null,
   label: index % 2 === 0 ? "Muro Records" : "Night Shift Music",
   comment: `Smoke comment ${index}`,
   disc_number: (index % 2) + 1,
@@ -2532,6 +2541,26 @@ app.whenReady().then(async () => {
         const mediaSessionPlayingReady = Boolean(
           navigator.mediaSession?.metadata?.title === "Smoke Track 001" &&
           navigator.mediaSession.playbackState === "playing"
+        );
+        document.querySelector('[data-panel-view="cues"]')?.click();
+        const savedLoop = await waitForSelector("[data-cue-loop]");
+        savedLoop?.click();
+        const playbackPosition = () => Number(
+          document.querySelector('[aria-label="Seek"]')?.getAttribute("aria-valuenow") ?? NaN
+        );
+        if (
+          !await waitForCondition(() => savedLoop?.getAttribute("aria-pressed") === "true") ||
+          !await waitForCondition(() => playbackPosition() > 0.8) ||
+          !await waitForCondition(() => playbackPosition() < 0.6) ||
+          navigator.mediaSession?.playbackState !== "playing"
+        ) throw new Error("The saved loop did not repeat audio");
+        savedLoop?.click();
+        if (!await waitForCondition(() => savedLoop?.getAttribute("aria-pressed") === "false")) {
+          throw new Error("The saved loop did not turn off");
+        }
+        document.querySelector('[data-panel-view="queue"]')?.click();
+        await waitForCondition(() =>
+          document.querySelector('[data-panel-view="queue"]')?.getAttribute("aria-selected") === "true"
         );
         scroller.querySelector('[data-track-index="2"]')?.dispatchEvent(new MouseEvent("click", {
           bubbles: true,

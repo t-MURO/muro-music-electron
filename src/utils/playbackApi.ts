@@ -1,5 +1,11 @@
 import { invoke } from "@muro/desktop/runtime";
 import type { TransitionPlan } from "../lib/mix/plan";
+import type { SavedLoop } from "../../electron/trackCues.mjs";
+
+export type ActivePlaybackLoop = SavedLoop & { trackId: string };
+
+export const playbackSetLoop = (loop: ActivePlaybackLoop | null) =>
+  invoke<void>("playback_set_loop", { loop });
 
 // ============================================================================
 // Types

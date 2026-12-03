@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Track } from "../types";
 import {
   useLibraryStore,
@@ -48,6 +48,9 @@ export const useMixTransition = ({ enabled, allTracks, playTrack, seek }: UseMix
   const mixBars = useSettingsStore((s) => s.mixBars);
   const mixPreservePitch = useSettingsStore((s) => s.mixPreservePitch);
   const stopAfterCurrent = useSleepTimerStore((s) => s.stopAfterCurrent);
+  const loopActive = usePlaybackStore((s) => s.activeLoop !== null);
+  const current = useMemo(() => allTracks.find((track) => track.id === currentTrackId), [allTracks, currentTrackId]);
+  const next = useMemo(() => allTracks.find((track) => track.id === nextQueuedId), [allTracks, nextQueuedId]);
 
   // Guards shared between the manual and auto-mix paths.
   const manualMixInFlightRef = useRef(false);
@@ -92,6 +95,8 @@ export const useMixTransition = ({ enabled, allTracks, playTrack, seek }: UseMix
         gridB,
         durationASec: a.durationSeconds,
         durationBSec: b.durationSeconds,
+        marksA: a.djCues,
+        marksB: b.djCues,
         bars: mixBars,
       });
       return { gridA, gridB, plan };
@@ -223,7 +228,7 @@ export const useMixTransition = ({ enabled, allTracks, playTrack, seek }: UseMix
   // Stop-after-this-track suspends it, cancelling a transition that is already
   // armed or mixing (the outgoing deck ramps back to full).
   useEffect(() => {
-    if (!enabled || !autoMix || stopAfterCurrent) {
+    if (!enabled || !autoMix || stopAfterCurrent || loopActive) {
       autoMixKeyRef.current = null;
       autoMixGenRef.current += 1;
       if (autoArmedRef.current || autoArmPendingRef.current) {
@@ -234,7 +239,13 @@ export const useMixTransition = ({ enabled, allTracks, playTrack, seek }: UseMix
       return;
     }
 
-    const key = `${currentTrackId ?? ""}→${nextQueuedId ?? ""}`;
+    const key = JSON.stringify([
+      currentTrackId,
+      nextQueuedId,
+      current?.djCues?.outroStartSec,
+      next?.djCues?.mixInSec,
+      next?.djCues?.introEndSec,
+    ]);
     if (key !== autoMixKeyRef.current) {
       // The playing track or the next queued track changed: drop any
       // previously auto-armed transition before re-arming below.
@@ -251,11 +262,7 @@ export const useMixTransition = ({ enabled, allTracks, playTrack, seek }: UseMix
     if (transition !== null) return;
     if (manualMixInFlightRef.current) return;
     if (autoArmedRef.current || autoArmPendingRef.current) return;
-    if (!isPlaying || !currentTrackId || !nextQueuedId) return;
-
-    const current = allTracks.find((track) => track.id === currentTrackId);
-    const next = allTracks.find((track) => track.id === nextQueuedId);
-    if (!current || !next) return;
+    if (!isPlaying || !current || !next) return;
 
     const generation = autoMixGenRef.current;
     autoArmPendingRef.current = true;
@@ -273,6 +280,8 @@ export const useMixTransition = ({ enabled, allTracks, playTrack, seek }: UseMix
           gridB,
           durationASec: current.durationSeconds,
           durationBSec: next.durationSeconds,
+          marksA: current.djCues,
+          marksB: next.djCues,
           bars: mixBars,
         });
         await playbackTransitionTo(toTransitionTarget(next), plan, mixPreservePitch);
@@ -290,13 +299,15 @@ export const useMixTransition = ({ enabled, allTracks, playTrack, seek }: UseMix
       }
     })();
   }, [
-    allTracks,
     autoMix,
+    current,
     currentTrackId,
     enabled,
     isPlaying,
+    loopActive,
     mixBars,
     mixPreservePitch,
+    next,
     nextQueuedId,
     resolveGrid,
     stopAfterCurrent,

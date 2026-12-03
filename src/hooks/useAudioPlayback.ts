@@ -27,7 +27,7 @@ import {
   playbackToggle,
   type PlaybackState,
 } from "../utils";
-import type { TransitionStatePayload } from "../utils/playbackApi";
+import type { ActivePlaybackLoop, TransitionStatePayload } from "../utils/playbackApi";
 import { resolveGainFactor } from "../utils/replayGain";
 import { disconnectFromRemote } from "../utils/remoteOutputController";
 import {
@@ -87,6 +87,7 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
   const setDuration = usePlaybackStore((s) => s.setDuration);
   const setVolume = usePlaybackStore((s) => s.setVolume);
   const setTransition = usePlaybackStore((s) => s.setTransition);
+  const setActiveLoop = usePlaybackStore((s) => s.setActiveLoop);
 
   // Use refs for callbacks to avoid effect re-runs
   const onTrackEndRef = useRef(onTrackEnd);
@@ -247,6 +248,9 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
             progress,
           });
         }),
+        listen<ActivePlaybackLoop | null>("muro://playback-loop", (event) => {
+          setActiveLoop(event.payload);
+        }),
       ]);
 
       const cleanup = () => listeners.forEach((removeListener) => removeListener());
@@ -293,7 +297,7 @@ export const useAudioPlayback = (options: UseAudioPlaybackOptions = {}) => {
       }
       pendingMediaSessionControls.clear();
     };
-  }, [setCurrentPosition, setDuration, setIsPlaying, setTransition, updateFromPlaybackState]);
+  }, [setActiveLoop, setCurrentPosition, setDuration, setIsPlaying, setTransition, updateFromPlaybackState]);
 
   useEffect(() => {
     if (!seekMode) {

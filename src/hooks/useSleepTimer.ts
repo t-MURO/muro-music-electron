@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { usePlaybackStore, useSleepTimerStore } from "../stores";
 import { activeRemoteProtocol, isRemoteOutputActive } from "../stores/remoteOutputStore";
 import { runSleepFade } from "../lib/sleepTimer";
-import { playbackSetVolume } from "../utils/playbackApi";
+import { playbackSetLoop, playbackSetVolume } from "../utils/playbackApi";
 import { remoteSetVolume } from "../utils/remoteOutputApi";
 
 type UseSleepTimerArgs = {
@@ -30,11 +30,17 @@ const setOutputVolume = async (volume: number) => {
  */
 export const useSleepTimer = ({ pause }: UseSleepTimerArgs) => {
   const endsAt = useSleepTimerStore((s) => s.endsAt);
+  const stopAfterCurrent = useSleepTimerStore((s) => s.stopAfterCurrent);
+  const loopActive = usePlaybackStore((s) => s.activeLoop !== null);
 
   const pauseRef = useRef(pause);
   useEffect(() => {
     pauseRef.current = pause;
   }, [pause]);
+
+  useEffect(() => {
+    if (stopAfterCurrent && loopActive) void playbackSetLoop(null).catch(() => undefined);
+  }, [stopAfterCurrent, loopActive]);
 
   useEffect(() => {
     if (endsAt === null) return;

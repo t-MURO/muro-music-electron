@@ -275,6 +275,10 @@ during the session. The expand button or the same shortcut returns to the
 full window at its previous size, with the library, selection, and scroll
 position unchanged.
 
+The system tray or macOS menu bar can open either player view, hide the
+window while audio keeps playing, and control playback. On Windows, the
+taskbar thumbnail also has Previous, Play/Pause, and Next buttons.
+
 ### Shows synced lyrics
 
 The **Lyrics** tab in the right panel follows the playing track. Synced
@@ -283,8 +287,9 @@ when it is clicked. The expand button switches to a large view with the cover
 art beside the text. Tracks with only plain lyrics show the text without
 timing.
 
-Muro first uses lyrics embedded in the file's tags, including synchronized
-ID3 lyrics and LRC-formatted lyrics fields. When a track has none, it looks
+Muro first looks for a timed `.lrc` file with the same name as the audio file
+in the same folder, such as `Track.lrc` beside `Track.flac`. It then checks
+embedded tags, including synchronized ID3 and LRC text. If neither source has lyrics, it looks
 the track up on LRCLIB, sending only the title, artist, album, and duration,
 and only while the Lyrics tab is open. Found lyrics are stored in the library
 database and are not written to the audio file. A track without lyrics is
@@ -310,6 +315,12 @@ Enable **Experimental DJ mixing** in Settings → DJ & Mixing to add beat-grid a
 manual two-track mixes, and optional automatic transitions into the first
 queued track. Transition lengths of 4, 8, 16, or 32 bars are available, with
 an option to preserve pitch.
+
+The **Cues** tab saves cue points, loop ranges, and intro/outro markers for the
+playing track in the library database. Click a saved cue to jump to it or mark
+it as the mix-in cue. Start a saved loop on a local audio output, or leave it
+by seeking outside its range. DJ transitions use saved mix-in and intro/outro
+markers when available.
 
 This feature is experimental. Mix Next recommendations remain available when
 DJ transitions are disabled.

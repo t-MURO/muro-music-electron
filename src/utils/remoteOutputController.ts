@@ -11,7 +11,7 @@ import {
   remoteStopDiscovery,
   type RemoteDevice,
 } from "./remoteOutputApi";
-import { playbackGetState, playbackPause, playbackPlayFile, playbackSeek } from "./playbackApi";
+import { playbackGetState, playbackPause, playbackPlayFile, playbackSeek, playbackSetLoop } from "./playbackApi";
 
 // Output-switching choreography shared by both remote protocols: exactly one
 // output plays at a time, and switching never silently drops the listening
@@ -65,6 +65,7 @@ export const connectToRemoteDevice = async (device: RemoteDevice): Promise<void>
   }
 
   await remoteConnect(device);
+  if (usePlaybackStore.getState().activeLoop) await playbackSetLoop(null);
 
   if (!handoffTrack) return;
   try {

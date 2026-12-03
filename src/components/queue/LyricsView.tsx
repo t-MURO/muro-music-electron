@@ -88,7 +88,7 @@ export const LyricsView = ({
     }
     const sourceLabel = (
       <p className="px-2 pb-4 text-[10px] text-[var(--color-text-muted)]">
-        {t(lyrics.source === "embedded" ? "lyrics.source.embedded" : "lyrics.source.lrclib")}
+        {t(`lyrics.source.${lyrics.source}`)}
       </p>
     );
     if (lines.length > 0) {

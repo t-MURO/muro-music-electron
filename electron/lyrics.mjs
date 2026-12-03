@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { parseFile } from "music-metadata";
 import { resolveStoredTrackPath } from "./libraryPaths.mjs";
 
@@ -5,6 +7,7 @@ const LRCLIB_ROOT = "https://lrclib.net/api";
 const USER_AGENT = "MuroMusic/0.2.1 (https://github.com/t-MURO/muro-music-electron)";
 const NOT_FOUND_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_SIDECAR_BYTES = 512 * 1024;
 // ID3v2 SYLT timestamp format 2 is milliseconds; format 1 (MPEG frames)
 // cannot be converted without the frame rate and is ignored.
 const TIMESTAMP_FORMAT_MILLISECONDS = 2;
@@ -32,6 +35,32 @@ const formatLrcTimestamp = (milliseconds) => {
 };
 
 const LRC_LINE = /^\s*\[\d+:\d+(?:\.\d+)?\]/m;
+
+const readSidecarLyrics = async (sourcePath) => {
+  if (!path.isAbsolute(sourcePath)) return null;
+  const { dir, name, ext } = path.parse(sourcePath);
+  if (ext.toLowerCase() === ".lrc") return null;
+  const sidecar = path.join(dir, `${name}.lrc`);
+  const info = await fs.lstat(sidecar);
+  // Only read an ordinary file next to the registered track.
+  if (!info.isFile() || info.size === 0 || info.size > MAX_SIDECAR_BYTES) return null;
+  const file = await fs.open(sidecar, "r");
+  try {
+    const bytes = Buffer.alloc(info.size + 1);
+    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+    if (bytesRead > info.size) return null;
+    const encoding =
+      bytes[0] === 255 && bytes[1] === 254
+        ? "utf-16le"
+        : bytes[0] === 254 && bytes[1] === 255
+          ? "utf-16be"
+          : "utf-8";
+    const synced = new TextDecoder(encoding, { fatal: true }).decode(bytes.subarray(0, bytesRead)).trim();
+    return LRC_LINE.test(synced) ? { source: "sidecar", synced, plain: null, instrumental: false } : null;
+  } finally {
+    await file.close();
+  }
+};
 
 /** Converts music-metadata's lyrics tags into the LRCLIB result shape. */
 export const lyricsFromTags = (tags = []) => {
@@ -166,6 +195,14 @@ export const createLyricsService = ({
         )
         .get(cleanText(trackId));
       if (!track) throw new Error("Track was not found in the library");
+      const libraryRoot = db
+        .prepare("SELECT value FROM app_metadata WHERE key = 'library_root'")
+        .get()?.value;
+      const sourcePath = resolveStoredTrackPath(track.source_path, libraryRoot);
+      // Local edits take effect when the lyrics are opened again, even if a
+      // previous embedded or online result is cached.
+      const sidecar = await readSidecarLyrics(sourcePath).catch(() => null);
+      if (sidecar) return sidecar;
       const identity = lyricsIdentity(track);
       const cached = db
         .prepare(
@@ -187,10 +224,6 @@ export const createLyricsService = ({
         if (Number(cached.fetched_at) >= now() - NOT_FOUND_CACHE_TTL_MS) return null;
       }
 
-      const libraryRoot = db
-        .prepare("SELECT value FROM app_metadata WHERE key = 'library_root'")
-        .get()?.value;
-      const sourcePath = resolveStoredTrackPath(track.source_path, libraryRoot);
       const embedded = await readEmbeddedLyrics(sourcePath).catch(() => null);
       if (embedded) {
         store(db, track.id, identity, "embedded", embedded);

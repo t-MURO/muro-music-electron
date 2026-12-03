@@ -79,7 +79,11 @@ export const usePlayTracking = ({ currentPosition, allTracks }: UsePlayTrackingA
       if (trackId) startPlaySession(trackId);
     }
     if (!currentTrack) return;
-    if (session.counted && isPlayRestart(session.lastPosition, currentPosition)) {
+    if (
+      session.counted &&
+      !usePlaybackStore.getState().activeLoop &&
+      isPlayRestart(session.lastPosition, currentPosition)
+    ) {
       // The same track started over after its play was counted: this is a
       // new play of it, not more listening time for the previous one.
       flushSession(session);

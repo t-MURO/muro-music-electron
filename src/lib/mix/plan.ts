@@ -1,5 +1,6 @@
 import type { BeatGrid } from "../beatgrid/types";
 import type { MixBars } from "./config";
+import type { TrackCues } from "../../../electron/trackCues.mjs";
 
 export type TransitionPlan = {
   mode: "beatmatch" | "fade";
@@ -17,6 +18,8 @@ export type PlanTransitionArgs = {
   gridB: BeatGrid | null;
   durationASec: number;
   durationBSec: number;
+  marksA?: TrackCues;
+  marksB?: TrackCues;
   /**
    * Upper bound on the blend, not a fixed length. The pair decides how much of
    * it to use — a track with an eight-bar outro cannot give a thirty-two-bar
@@ -107,14 +110,16 @@ const gridAnchor = (grid: BeatGrid, barSec: number) => {
 };
 
 const buildFadePlan = (
-  gridB: BeatGrid | null,
+  desiredCueInSec: number,
   durationASec: number,
   durationBSec: number,
+  outroStartSec?: number | null,
 ): TransitionPlan => {
   const durationSec = Math.min(8, Math.max(3, durationASec * 0.1));
-  const startAtSec = Math.max(0, durationASec - durationSec - 1);
+  const latestStart = Math.max(0, durationASec - durationSec - 1);
+  const startAtSec = Math.min(outroStartSec ?? latestStart, latestStart);
   const maxCueInSec = Math.max(0, durationBSec - durationSec - 5);
-  const cueInSec = Math.min(Math.max(gridB?.firstDownbeatSec ?? 0, 0), maxCueInSec);
+  const cueInSec = Math.min(desiredCueInSec, maxCueInSec);
   return {
     mode: "fade",
     rate: 1,
@@ -128,7 +133,11 @@ const buildFadePlan = (
 };
 
 export function planTransition(args: PlanTransitionArgs): TransitionPlan {
-  const { gridA, gridB, durationASec, durationBSec } = args;
+  const { gridA, gridB, durationASec, durationBSec, marksA, marksB } = args;
+  const cueInSec = Math.max(0, marksB?.mixInSec ?? gridB?.firstDownbeatSec ?? 0);
+  const introEndSec = marksB?.introEndSec ?? gridB?.introEndSec ?? 0;
+  const outroStartSec = marksA?.outroStartSec ?? (gridA?.hasOutro ? gridA.outroStartSec : null);
+  const fadePlan = () => buildFadePlan(cueInSec, durationASec, durationBSec, marksA?.outroStartSec);
   const requestedBars = args.bars ?? 8;
 
   if (
@@ -143,7 +152,7 @@ export function planTransition(args: PlanTransitionArgs): TransitionPlan {
     durationASec < 60 ||
     durationBSec < 45
   ) {
-    return buildFadePlan(gridB, durationASec, durationBSec);
+    return fadePlan();
   }
 
   let rate = 1;
@@ -157,7 +166,7 @@ export function planTransition(args: PlanTransitionArgs): TransitionPlan {
     }
   }
   if (bestRateLog2 > MAX_RATE_LOG2) {
-    return buildFadePlan(gridB, durationASec, durationBSec);
+    return fadePlan();
   }
 
   const beatSecA = 60 / gridA.bpm;
@@ -167,9 +176,9 @@ export function planTransition(args: PlanTransitionArgs): TransitionPlan {
   // A runway under a bar is no runway at all, and must not be read as "zero
   // bars of blend allowed".
   const introBarsB =
-    gridB.introEndSec > 0
+    introEndSec > 0
       ? (() => {
-          const bars = (gridB.introEndSec - gridB.firstDownbeatSec) / (4 * (60 / gridB.bpm));
+          const bars = (introEndSec - cueInSec) / (4 * (60 / gridB.bpm));
           return bars >= 1 ? bars : null;
         })()
       : null;
@@ -198,9 +207,7 @@ export function planTransition(args: PlanTransitionArgs): TransitionPlan {
     // Mix out where the track stops being the main event. Without this the
     // blend simply occupies A's final bars, whatever they contain — an outro,
     // a fade, applause, or silence.
-    const preferredStart = gridA.hasOutro
-      ? Math.min(gridA.outroStartSec, latestStart)
-      : latestStart;
+    const preferredStart = Math.min(outroStartSec ?? latestStart, latestStart);
     const k = Math.floor((preferredStart - anchorA.originSec) / anchorA.stepSec);
     if (k < 0) continue;
 
@@ -210,10 +217,10 @@ export function planTransition(args: PlanTransitionArgs): TransitionPlan {
     break;
   }
   if (chosenBars === 0 || startAtSec < 0 || durationSec <= 0) {
-    return buildFadePlan(gridB, durationASec, durationBSec);
+    return fadePlan();
   }
 
-  // Always cue B at its first downbeat — the beginning of the track.
+  // Without a saved mix-in cue, start at B's first downbeat.
   //
   // Cueing it at the first detected *phrase* instead skips whatever comes
   // before that phrase line. The detected offset lies anywhere within one
@@ -222,9 +229,8 @@ export function planTransition(args: PlanTransitionArgs): TransitionPlan {
   // in, dropping straight into the middle of the arrangement with its intro
   // discarded. The phrase grid belongs to the question of where the outgoing
   // track mixes out, not to how much of the incoming track is thrown away.
-  const cueInSec = Math.max(0, gridB.firstDownbeatSec);
   if (!(durationBSec - cueInSec > durationSec * rate + 10)) {
-    return buildFadePlan(gridB, durationASec, durationBSec);
+    return fadePlan();
   }
 
   const bassSwapBars = Math.max(1, Math.floor(chosenBars / 2));

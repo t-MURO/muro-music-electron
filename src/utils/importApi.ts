@@ -1,6 +1,7 @@
 import { invoke } from "@muro/desktop/runtime";
 import type { ArtistCredit, Track } from "../types";
 import { BEAT_GRID_VERSION, type BeatGrid } from "../lib/beatgrid/types";
+import { parseTrackCues } from "../../electron/trackCues.mjs";
 
 // ============================================================================
 // Types
@@ -41,6 +42,7 @@ export type ImportedTrack = {
   last_played_at?: string;
   play_count: number;
   beat_grid_json?: string | null;
+  dj_cues_json?: string | null;
   loudness_lufs?: number;
   replaygain_track_gain_db?: number;
   replaygain_track_peak?: number;
@@ -195,6 +197,7 @@ export const importedTrackToTrack = (imported: ImportedTrack): Track => ({
   lastPlayedAt: imported.last_played_at,
   playCount: imported.play_count,
   beatGrid: parseBeatGrid(imported.beat_grid_json),
+  djCues: parseTrackCues(imported.dj_cues_json),
   loudnessLufs: imported.loudness_lufs,
   replayGainTrackDb: imported.replaygain_track_gain_db,
   replayGainTrackPeak: imported.replaygain_track_peak,

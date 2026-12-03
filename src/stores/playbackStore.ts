@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 import type { Track } from "../types";
+import type { ActivePlaybackLoop } from "../utils/playbackApi";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -34,6 +35,7 @@ type PlaybackState = {
   queue: string[];
   playingNext: string[];
   transition: TransitionUiState | null;
+  activeLoop: ActivePlaybackLoop | null;
 };
 
 type PlaybackActions = {
@@ -44,6 +46,7 @@ type PlaybackActions = {
   setDuration: (duration: number) => void;
   setVolume: (volume: number) => void;
   setTransition: (transition: TransitionUiState | null) => void;
+  setActiveLoop: (activeLoop: ActivePlaybackLoop | null) => void;
 
   // Mode toggles
   toggleShuffle: () => void;
@@ -79,6 +82,7 @@ const initialState: PlaybackState = {
   queue: [],
   playingNext: [],
   transition: null,
+  activeLoop: null,
 };
 
 export const usePlaybackStore = create<PlaybackStore>()(
@@ -92,6 +96,7 @@ export const usePlaybackStore = create<PlaybackStore>()(
     setDuration: (duration) => set({ duration }),
     setVolume: (volume) => set({ volume }),
     setTransition: (transition) => set({ transition }),
+    setActiveLoop: (activeLoop) => set({ activeLoop }),
 
     // Mode toggles
     toggleShuffle: () => set((state) => ({ shuffleEnabled: !state.shuffleEnabled })),

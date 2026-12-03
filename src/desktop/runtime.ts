@@ -3,6 +3,8 @@ import { emitLocal } from "./events";
 import * as mix from "./mixEngine";
 import { playWithTimeout } from "./mediaPlayback";
 import type { TransitionPlan } from "../lib/mix/plan";
+import type { ActivePlaybackLoop } from "../utils/playbackApi";
+import { MIN_LOOP_SECONDS } from "../../electron/trackCues.mjs";
 
 type CurrentTrack = {
   id: string;
@@ -42,6 +44,12 @@ const applyOutputDevice = (element: HTMLAudioElement) => {
   });
 };
 let currentTrack: CurrentTrack | null = null;
+let activeLoop: ActivePlaybackLoop | null = null;
+const setActiveLoop = (loop: ActivePlaybackLoop | null) => {
+  if (activeLoop === loop) return;
+  activeLoop = loop;
+  emitLocal("muro://playback-loop", loop);
+};
 let durationHint = 0;
 let seekMode = "accurate";
 let mediaSessionConfigured = false;
@@ -191,7 +199,7 @@ const waitForMediaEvent = (
     player.addEventListener("error", handleError, { once: true });
   });
 
-const seekPlayer = async (player: HTMLAudioElement, requestedPosition: number) => {
+const seekPlayer = async (player: HTMLAudioElement, requestedPosition: number, mode = seekMode) => {
   if (player.readyState === HTMLMediaElement.HAVE_NOTHING) {
     const metadataLoaded = waitForMediaEvent(player, "loadedmetadata", 5_000);
     player.load();
@@ -212,7 +220,7 @@ const seekPlayer = async (player: HTMLAudioElement, requestedPosition: number) =
   const seekFinished = waitForMediaEvent(player, "seeked", 5_000);
   const seekable = player as HTMLAudioElement & { fastSeek?: (time: number) => void };
   try {
-    if (seekMode === "fast" && typeof seekable.fastSeek === "function") {
+    if (mode === "fast" && typeof seekable.fastSeek === "function") {
       seekable.fastSeek(position);
     } else {
       player.currentTime = position;
@@ -325,6 +333,9 @@ const configureMediaSession = () => {
 const attachElementListeners = (el: HTMLAudioElement) => {
   el.addEventListener("timeupdate", () => {
     if (el !== audio) return;
+    if (activeLoop && !el.paused && !el.seeking && el.currentTime >= activeLoop.endSec) {
+      el.currentTime = activeLoop.startSec;
+    }
     emitLocal("muro://playback-position", el.currentTime);
     syncMediaSessionState();
     maybeStartCrossfade(el);
@@ -349,6 +360,17 @@ const attachElementListeners = (el: HTMLAudioElement) => {
       return;
     }
     if (el !== audio) return;
+
+    if (activeLoop) {
+      const loop = activeLoop;
+      el.currentTime = loop.startSec;
+      void playWithTimeout(el, PLAYBACK_START_TIMEOUT_MS, "Restart loop").catch(() => {
+        if (el !== audio || activeLoop !== loop) return;
+        setActiveLoop(null);
+        emitLocal("muro://playback-error", "Could not restart the loop");
+      });
+      return;
+    }
 
     // A crossfade already promoted the incoming track; the outgoing element
     // reaching its end is expected and must not advance the queue again.
@@ -530,7 +552,7 @@ const finishCrossfadeImmediately = () => {
  * the remaining time reaches the configured length.
  */
 const maybeStartCrossfade = (element: HTMLAudioElement) => {
-  if (handoffInFlight || crossfadeSeconds <= 0 || !preloaded) return;
+  if (activeLoop || handoffInFlight || crossfadeSeconds <= 0 || !preloaded) return;
   if (mix.isTransitionEngaged()) return;
 
   const duration = Number.isFinite(element.duration) ? element.duration : durationHint;
@@ -563,6 +585,7 @@ const resumeTransitionPlayers = async (outgoing: HTMLAudioElement, incoming: HTM
 
 /** Point the playing element at a new track, leaving it paused at the start. */
 const loadTrack = async (player: HTMLAudioElement, args: Record<string, unknown>) => {
+  setActiveLoop(null);
   if (mix.isTransitionEngaged()) mix.cancelTransition();
   // An explicit track change overrides whatever was queued up for the
   // gapless hand-off.
@@ -709,6 +732,7 @@ const playbackInvoke = async <T>(command: string, args: Record<string, unknown>)
       return undefined as T;
     }
     case "playback_stop":
+      setActiveLoop(null);
       if (mix.isTransitionEngaged()) mix.cancelTransition();
       cancelCrossfade();
       discardPreload();
@@ -719,12 +743,47 @@ const playbackInvoke = async <T>(command: string, args: Record<string, unknown>)
       setMediaSessionMetadata(null);
       emitState();
       return undefined as T;
-    case "playback_seek":
+    case "playback_set_loop": {
+      const loop = args.loop as ActivePlaybackLoop | null;
+      if (loop === null) {
+        setActiveLoop(null);
+        return undefined as T;
+      }
+      const knownDuration = Number.isFinite(player.duration) ? player.duration : durationHint;
+      if (
+        !loop ||
+        !currentTrack ||
+        loop.trackId !== currentTrack.id ||
+        !Number.isFinite(loop.startSec) ||
+        !Number.isFinite(loop.endSec) ||
+        loop.startSec < 0 ||
+        loop.endSec > knownDuration ||
+        loop.endSec - loop.startSec < MIN_LOOP_SECONDS
+      ) {
+        throw new Error("The loop does not fit the playing track");
+      }
+      cancelCrossfade();
+      if (mix.isTransitionEngaged()) mix.cancelTransition();
+      setActiveLoop(loop);
+      try {
+        await seekPlayer(player, loop.startSec, "accurate");
+      } catch (error) {
+        setActiveLoop(null);
+        throw error;
+      }
+      return undefined as T;
+    }
+    case "playback_seek": {
       // Seeking away from the boundary abandons a fade that already started.
       if (crossfadeTimer !== null) cancelCrossfade();
-      await seekPlayer(audio ?? player, Math.max(0, Number(args.positionSecs) || 0));
+      const position = Math.max(0, Number(args.positionSecs) || 0);
+      if (activeLoop && (position < activeLoop.startSec || position >= activeLoop.endSec)) {
+        setActiveLoop(null);
+      }
+      await seekPlayer(audio ?? player, position);
       if (mix.isTransitionEngaged()) mix.notifySeek();
       return undefined as T;
+    }
     case "playback_set_volume":
       masterVolume = Math.max(0, Math.min(1, Number(args.volume)));
       // Track gain rides on top of the master volume, so both elements are
@@ -758,6 +817,7 @@ const playbackInvoke = async <T>(command: string, args: Record<string, unknown>)
     case "playback_is_finished":
       return Boolean(player.ended) as T;
     case "playback_transition_to": {
+      if (activeLoop) throw new Error("Stop the loop before starting a transition");
       if (mix.isTransitionEngaged()) mix.cancelTransition();
       // A DJ transition drives the idle element itself, so any gapless preload
       // sitting in it is released first.
@@ -913,6 +973,7 @@ if (import.meta.hot) {
     idleEl = null;
     masterVolume = 1;
     currentTrack = null;
+    activeLoop = null;
     durationHint = 0;
     mediaSessionConfigured = false;
     playbackOperationChain = Promise.resolve();

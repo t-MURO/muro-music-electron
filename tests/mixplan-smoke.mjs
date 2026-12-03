@@ -68,6 +68,29 @@ const approx = (actual, expected, epsilon, label) => {
   approx(plan.cueInSec, 0.5, 1e-9, "cue at B's first downbeat");
 }
 
+// Saved marks precede automatic cues and can shorten the incoming runway.
+{
+  const empty = { points: [], loops: [], mixInSec: null, introEndSec: null, outroStartSec: null };
+  const args = {
+    gridA: grid(120, 0, 0.8, { hasOutro: true, outroStartSec: 260 }),
+    gridB: grid(120, 0),
+    durationASec: 300,
+    durationBSec: 300,
+    marksA: { ...empty, outroStartSec: 230 },
+    marksB: { ...empty, points: [12], mixInSec: 12, introEndSec: 21 },
+  };
+  const matched = planTransition(args);
+  assert.equal(matched.mode, "beatmatch");
+  assert.equal(matched.startAtSec, 230);
+  assert.equal(matched.cueInSec, 12);
+  assert.equal(matched.durationSec, 8);
+
+  const fade = planTransition({ ...args, gridB: null });
+  assert.equal(fade.mode, "fade");
+  assert.equal(fade.startAtSec, 230);
+  assert.equal(fade.cueInSec, 12);
+}
+
 // 2. Tempos too far apart (128 vs 172) → fade.
 {
   const plan = planTransition({

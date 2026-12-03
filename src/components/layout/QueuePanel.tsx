@@ -17,6 +17,7 @@ import { NowPlayingTrack } from "../queue/NowPlayingTrack";
 import { MixSuggestions } from "../queue/MixSuggestions";
 import { SetPlanner } from "../queue/SetPlanner";
 import { LyricsView } from "../queue/LyricsView";
+import { CuePanel } from "../queue/CuePanel";
 import type { Playlist, Track } from "../../types";
 import type { CurrentTrack } from "../../hooks";
 
@@ -98,7 +99,7 @@ export const QueuePanel = ({
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [dragList, setDragList] = useState<PlaybackListKind | null>(null);
   const [dropList, setDropList] = useState<PlaybackListKind | null>(null);
-  const [panelView, setPanelView] = useState<"queue" | "lyrics" | "mix" | "set">("queue");
+  const [panelView, setPanelView] = useState<"queue" | "lyrics" | "mix" | "set" | "cues">("queue");
   const dragStartRef = useRef<{
     list: PlaybackListKind;
     index: number;
@@ -321,6 +322,16 @@ export const QueuePanel = ({
           >
             <MicVocal className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{t("lyrics.tab")}</span>
+          </button>
+          <button
+            className={`flex min-w-0 flex-1 items-center justify-center rounded-[calc(var(--radius-md)-2px)] px-1 py-1.5 text-[10px] font-medium transition-colors ${panelView === "cues" ? "bg-[var(--color-bg-active)] text-[var(--color-text-primary)] shadow-sm" : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"}`}
+            onClick={() => setPanelView("cues")}
+            role="tab"
+            aria-selected={panelView === "cues"}
+            data-panel-view="cues"
+            type="button"
+          >
+            <span className="truncate">{t("cues.tab")}</span>
           </button>
           <button
             className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[calc(var(--radius-md)-2px)] px-2 py-1.5 text-[10px] font-medium transition-colors ${panelView === "mix" ? "bg-[var(--color-accent-light)] text-[var(--color-accent)] shadow-sm" : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"}`}
@@ -553,6 +564,13 @@ export const QueuePanel = ({
           expanded={expanded}
           onSeek={onSeek}
         />
+      ) : panelView === "cues" ? (
+        currentTrackDetails ? (
+          <CuePanel key={currentTrackDetails.id} track={currentTrackDetails}
+            currentPosition={currentPosition} onSeek={onSeek} />
+        ) : (
+          <p className="p-4 text-xs text-[var(--color-text-muted)]">{t("cues.empty")}</p>
+        )
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {panelView === "mix" ? (

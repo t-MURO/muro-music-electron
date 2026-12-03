@@ -112,6 +112,20 @@ requests.length = 0;
 assert.equal((await service.loadTrackLyrics(db, { trackId: "synced" })).source, "lrclib");
 assert.deepEqual(requests, [], "cached lyrics need no request");
 
+// A local file wins even after an online match has been cached, and edits
+// take effect the next time the track's lyrics are requested.
+const sidecarPath = path.join(directory, "synced.lrc");
+fs.writeFileSync(sidecarPath, "\uFEFF[offset:+500]\n[00:04.25] Local line", "utf8");
+const local = await service.loadTrackLyrics(db, { trackId: "synced", allowOnline: false });
+assert.equal(local.source, "sidecar");
+assert.deepEqual(parseLrc(local.synced), [{ time: 3.75, text: "Local line" }]);
+fs.writeFileSync(sidecarPath, "\uFEFF[00:02.00] Edited line", "utf16le");
+assert.equal((await service.loadTrackLyrics(db, { trackId: "synced" })).synced, "[00:02.00] Edited line");
+fs.writeFileSync(sidecarPath, Buffer.alloc(512 * 1024 + 1));
+assert.equal((await service.loadTrackLyrics(db, { trackId: "synced" })).source, "lrclib");
+fs.unlinkSync(sidecarPath);
+assert.deepEqual(requests, []);
+
 // Edited tags change the identity and trigger a new lookup.
 db.prepare("UPDATE tracks SET title = 'Renamed' WHERE id = 'synced'").run();
 assert.equal(await service.loadTrackLyrics(db, { trackId: "synced" }), null);

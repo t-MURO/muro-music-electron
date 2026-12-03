@@ -1,7 +1,7 @@
 import { invoke } from "@muro/desktop/runtime";
 
 export type TrackLyrics = {
-  source: "embedded" | "lrclib";
+  source: "embedded" | "sidecar" | "lrclib";
   synced: string | null;
   plain: string | null;
   instrumental: boolean;

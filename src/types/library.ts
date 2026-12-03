@@ -1,5 +1,6 @@
 import type { MessageKey } from "../i18n";
 import type { BeatGrid } from "../lib/beatgrid/types";
+import type { TrackCues } from "../../electron/trackCues.mjs";
 
 export type ArtistCredit = {
   artistId: string;
@@ -45,6 +46,7 @@ export type Track = {
   lastPlayedAt?: string;
   playCount: number;
   beatGrid?: BeatGrid;
+  djCues?: TrackCues;
   /** Integrated loudness in LUFS, when measured. */
   loudnessLufs?: number;
   /** ReplayGain in dB relative to the reference level. */
